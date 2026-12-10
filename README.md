@@ -35,3 +35,24 @@ docker compose up -d --build
 ```
 
 无域名阶段 `SITE_ADDRESS=:80`，用 IP 访问；域名解析后改成域名并重启 caddy 即自动 HTTPS。
+## 已实现（S0.2）
+
+- `POST /api/auth/register` 注册（邮箱 + 密码 + 姓名，自动创建默认组织）
+- `POST /api/auth/login` 登录（JWT 写入 HttpOnly Cookie，7 天）
+- `POST /api/auth/logout` 登出（清除 Cookie）
+- `GET /api/auth/me` 当前用户（未登录 401）
+- 表：`tenant`、`app_user`（密码用 bcrypt 加盐哈希）
+
+## 测试
+
+```bash
+# 纯单元测试（无需数据库）
+pnpm test
+
+# 认证集成测试需要真实 PostgreSQL
+docker run -d --name inbox-pg-dev -e POSTGRES_USER=inbox -e POSTGRES_PASSWORD=devpass \
+  -e POSTGRES_DB=inbox_dev -p 5433:5432 postgres:16
+DATABASE_URL=postgresql://inbox:devpass@localhost:5433/inbox_dev \
+  pnpm --filter @inbox/server exec prisma migrate deploy
+TEST_DATABASE_URL=postgresql://inbox:devpass@localhost:5433/inbox_dev pnpm test
+```

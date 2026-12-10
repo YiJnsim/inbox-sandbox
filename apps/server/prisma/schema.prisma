@@ -1,5 +1,4 @@
-// S0.1：只验证数据库可连通，不建任何业务表。
-// 业务表从 S0.2（tenant / app_user）开始。
+// S0.2：租户 + 用户（登录闭环）。
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,4 +6,29 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  type      String   @default("company")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users AppUser[]
+
+  @@map("tenant")
+}
+
+model AppUser {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String?  @map("tenant_id") @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String?
+  role         String   @default("author")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@map("app_user")
 }

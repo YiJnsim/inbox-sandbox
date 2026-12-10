@@ -8,4 +8,5 @@ uploads/
 *.log
 .DS_Store
 Thumbs.db
-apps/server/uploads/
+apps/server/uploads/cookies.txt
+*.tsbuildinfo

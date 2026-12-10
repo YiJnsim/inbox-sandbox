@@ -13,7 +13,8 @@ COPY apps/server/package.json ./apps/server/package.json
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm --filter @inbox/web build \
+RUN pnpm --filter @inbox/server prisma:generate \
+ && pnpm --filter @inbox/web build \
  && pnpm --filter @inbox/server build
 
 FROM node:20-slim AS runtime

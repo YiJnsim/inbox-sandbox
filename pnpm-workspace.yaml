@@ -3,11 +3,13 @@ packages:
 
 # pnpm 11 使用 allowBuilds；pnpm 10 使用 onlyBuiltDependencies。两个都保留，保证本地/服务器一致。
 allowBuilds:
+  '@prisma/client': true
   '@prisma/engines': true
   esbuild: true
   prisma: true
 
 onlyBuiltDependencies:
+  - '@prisma/client'
   - '@prisma/engines'
   - esbuild
   - prisma
