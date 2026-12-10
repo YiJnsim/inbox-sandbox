@@ -37,3 +37,33 @@ export const ROLES = [
   { key: "COO", name: "首席运营官 COO", desc: "交付、产能与供应链的第一责任人" },
   { key: "HRD", name: "人力资源总监 HRD", desc: "士气、编制与组织风气的守护者" }
 ] as const;
+export interface DeliveryOption {
+  id: string;
+  label: string;
+  interaction: string;
+}
+
+export interface Delivery {
+  delivery_id: string;
+  event_def_id: string;
+  deliverySeq: number;
+  module: string;
+  kind: string;
+  type: string;
+  narrative: { from: string; channel: string; subject?: string; body: string };
+  deliveredAtMs: number;
+  deadlineAtMs: number;
+  status: "pending" | "answered" | "expired";
+  selection: { mode: string };
+  options: DeliveryOption[];
+}
+
+export interface DecisionReceipt {
+  delivery_id: string;
+  inputSeq: number;
+  acceptedAtMs: number;
+  scoredLatencyMs: number;
+  keyScore: number;
+  timeScore: number;
+  newState: RunState;
+}

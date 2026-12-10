@@ -109,7 +109,13 @@ export default function RunPage() {
         </section>
       </div>
 
-      <div className="mt-8 flex gap-4 text-sm">
+      <div className="mt-8 flex flex-wrap items-center gap-4 text-sm">
+        <Link
+          className="rounded-xl bg-sky-500 px-5 py-2.5 font-medium text-slate-950 transition hover:bg-sky-400"
+          to={`/play/runs/${run.runId}/inbox`}
+        >
+          进入收件箱
+        </Link>
         <Link className="text-sky-400 hover:text-sky-300" to="/play/start">
           再开一局
         </Link>

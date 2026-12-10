@@ -42,7 +42,8 @@ model SimVersion {
   config     Json
   createdAt  DateTime @default(now()) @map("created_at")
 
-  runs Run[]
+  runs      Run[]
+  eventDefs EventDef[]
 
   @@map("sim_version")
 }
@@ -55,14 +56,95 @@ model Run {
   seed         String
   rulesVersion String    @default("rules-v1") @map("rules_version")
   status       String    @default("active")
+  inputSeq     Int       @default(0) @map("input_seq")
   startedAt    DateTime  @default(now()) @map("started_at")
   finishedAt   DateTime? @map("finished_at")
 
-  version SimVersion @relation(fields: [versionId], references: [id])
-  user    AppUser    @relation(fields: [userId], references: [id])
-  state   RunState?
+  version        SimVersion       @relation(fields: [versionId], references: [id])
+  user           AppUser          @relation(fields: [userId], references: [id])
+  state          RunState?
+  deliveries     Delivery[]
+  decisions      Decision[]
+  idempotencyKeys IdempotencyKey[]
 
   @@map("run")
+}
+
+model EventDef {
+  id                String   @id @db.VarChar(128)
+  versionId         String   @map("version_id") @db.VarChar(128)
+  module            String
+  kind              String
+  type              String
+  narrative         Json
+  selection         Json
+  options           Json
+  responseWindowSec Int      @map("response_window_sec")
+  keySource         String   @default("placeholder-pending-sme") @map("key_source")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  version    SimVersion @relation(fields: [versionId], references: [id])
+  deliveries Delivery[]
+
+  @@map("event_def")
+}
+
+model Delivery {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId         String   @map("run_id") @db.Uuid
+  eventDefId    String   @map("event_def_id") @db.VarChar(128)
+  deliverySeq   Int      @map("delivery_seq")
+  deliveredAtMs Int      @map("delivered_at_ms")
+  deadlineAtMs  Int      @map("deadline_at_ms")
+  status        String   @default("pending")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  run       Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  eventDef  EventDef  @relation(fields: [eventDefId], references: [id])
+  decisions Decision[]
+
+  @@unique([runId, deliverySeq])
+  @@map("delivery")
+}
+
+model Decision {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId           String   @map("run_id") @db.Uuid
+  deliveryId      String   @map("delivery_id") @db.Uuid
+  inputSeq        Int      @map("input_seq")
+  interaction     String
+  optionId        String   @map("option_id")
+  acceptedAtMs    Int      @map("accepted_at_ms")
+  scoredLatencyMs Int      @map("scored_latency_ms")
+  keyRaw          Float    @map("key_raw")
+  keyScore        Float    @map("key_score")
+  timeScore       Float    @map("time_score")
+  newState        Json     @map("new_state")
+  clientLatencyMs Int?     @map("client_latency_ms")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  run      Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  idempotencyKey IdempotencyKey?
+
+  @@unique([deliveryId])
+  @@unique([runId, inputSeq])
+  @@map("decision")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  key         String   @db.VarChar(128)
+  payloadHash String   @map("payload_hash") @db.VarChar(64)
+  decisionId  String   @unique @map("decision_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run      Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  decision Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, key])
+  @@map("idempotency_key")
 }
 
 model RunState {

@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { api, errorMessage } from "../../lib/api";
+import type { DecisionReceipt, Delivery } from "../../types/run";
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `k-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export default function RunInboxPage() {
+  const { runId } = useParams();
+  const [items, setItems] = useState<Delivery[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<DecisionReceipt | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get<{ items: Delivery[] }>(`/runs/${runId}/inbox`);
+      setItems(res.data.items);
+      setSelectedId((current) => current ?? res.data.items[0]?.delivery_id ?? null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [runId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const selected = items.find((item) => item.delivery_id === selectedId) ?? items[0];
+  const answered = selected?.status === "answered";
+
+  async function onSubmit() {
+    if (!selected || !choice) return;
+    setPending(true);
+    setError(null);
+    try {
+      const res = await api.post<DecisionReceipt>(
+        `/runs/${runId}/decisions`,
+        { delivery_id: selected.delivery_id, interaction: "single", optionId: choice },
+        { headers: { "Idempotency-Key": newIdempotencyKey() } }
+      );
+      setReceipt(res.data);
+      setItems((current) =>
+        current.map((item) => (item.delivery_id === selected.delivery_id ? { ...item, status: "answered" } : item))
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+      void load();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (loading) {
+    return <div className="flex h-full items-center justify-center text-sm text-slate-500">正在加载收件箱…</div>;
+  }
+
+  if (!selected) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-10">
+        <p className="text-sm text-slate-400">收件箱里还没有决策。</p>
+        <Link className="mt-4 inline-block text-sm text-sky-400" to={`/play/runs/${runId}`}>
+          ← 返回对局
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0">
+      <section className="flex w-[20rem] shrink-0 flex-col border-r border-slate-800" aria-label="决策列表">
+        <div className="border-b border-slate-800 px-5 py-4">
+          <h1 className="text-base font-semibold">收件箱</h1>
+          <p className="mt-1 text-xs text-slate-500">{items.length} 条待处理</p>
+        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {items.map((item) => {
+            const active = item.delivery_id === selected.delivery_id;
+            return (
+              <li key={item.delivery_id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(item.delivery_id);
+                    setReceipt(null);
+                    setChoice(null);
+                  }}
+                  className={[
+                    "w-full border-b border-slate-800/70 px-5 py-4 text-left transition",
+                    active ? "bg-sky-500/10" : "hover:bg-slate-800/40"
+                  ].join(" ")}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-medium text-slate-200">{String(item.narrative.from)}</span>
+                    <span className="shrink-0 text-[11px] text-slate-500">{item.module}</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-slate-300">{String(item.narrative.subject ?? "")}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{item.status === "answered" ? "已作答" : "待作答"}</p>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="min-w-0 flex-1 overflow-y-auto" aria-label="决策详情">
+        <article className="mx-auto max-w-3xl px-8 py-8">
+          <p className="text-xs uppercase tracking-[0.25em] text-slate-500">
+            {selected.type} · {selected.module}
+          </p>
+          <h2 className="mt-3 text-2xl font-semibold">{String(selected.narrative.subject ?? "未命名决策")}</h2>
+          <p className="mt-2 text-sm text-slate-400">来自 {String(selected.narrative.from)}</p>
+
+          <p className="mt-6 whitespace-pre-line text-[15px] leading-7 text-slate-300">{selected.narrative.body}</p>
+
+          <section className="mt-8" aria-label="决策选项">
+            <h3 className="text-sm font-medium text-slate-300">你会怎么做？</h3>
+            <div className="mt-3 space-y-2" role="radiogroup" aria-label="单选一个选项">
+              {selected.options.map((option) => {
+                const checked = option.id === choice;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    disabled={answered || pending}
+                    onClick={() => setChoice(option.id)}
+                    className={[
+                      "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed",
+                      checked ? "border-sky-500 bg-sky-500/10" : "border-slate-800 hover:border-slate-600",
+                      answered ? "opacity-60" : ""
+                    ].join(" ")}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        "flex h-5 w-5 items-center justify-center rounded-full border text-[11px]",
+                        checked ? "border-sky-400 bg-sky-500 text-slate-950" : "border-slate-600 text-transparent"
+                      ].join(" ")}
+                    >
+                      ✓
+                    </span>
+                    <span className="text-sm text-slate-200">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {!answered ? (
+              <button
+                type="button"
+                onClick={onSubmit}
+                disabled={!choice || pending}
+                className="mt-5 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
+              >
+                {pending ? "提交中…" : "提交决策"}
+              </button>
+            ) : (
+              <p className="mt-5 text-sm text-emerald-400">该决策已作答，不可重复提交。</p>
+            )}
+
+            {error ? <p className="mt-3 text-sm text-rose-400">{error}</p> : null}
+
+            {receipt ? (
+              <div className="mt-5 rounded-xl border border-slate-800 bg-slate-900/50 p-4" aria-label="作答回执">
+                <p className="text-xs uppercase tracking-[0.2em] text-slate-500">作答回执</p>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <dt className="text-slate-500">键表分</dt>
+                  <dd className="text-slate-100 tabular-nums">{receipt.keyScore.toFixed(2)}</dd>
+                  <dt className="text-slate-500">时间分</dt>
+                  <dd className="text-slate-100 tabular-nums">{receipt.timeScore.toFixed(2)}</dd>
+                  <dt className="text-slate-500">服务端计时</dt>
+                  <dd className="text-slate-100 tabular-nums">{(receipt.scoredLatencyMs / 1000).toFixed(1)} 秒</dd>
+                  <dt className="text-slate-500">输入序号</dt>
+                  <dd className="text-slate-100 tabular-nums">#{receipt.inputSeq}</dd>
+                </dl>
+                <p className="mt-3 text-xs text-slate-500">键值为占位评分，待 SME 校准；状态效果将在 S3.2 接入。</p>
+              </div>
+            ) : null}
+          </section>
+
+          <div className="mt-10 flex gap-4 text-sm">
+            <Link className="text-sky-400 hover:text-sky-300" to={`/play/runs/${runId}`}>
+              ← 返回对局
+            </Link>
+          </div>
+        </article>
+      </section>
+    </div>
+  );
+}

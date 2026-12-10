@@ -13,6 +13,7 @@ vi.mock("./lib/api", () => ({
 import App from "./App";
 import { api } from "./lib/api";
 import InboxPage from "./pages/play/InboxPage";
+import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
 import StartPage from "./pages/play/StartPage";
 import PlayHomePage from "./pages/play/PlayHomePage";
@@ -32,6 +33,35 @@ const runFixture = {
     business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },
     org: { "trust.CMO": 0.5, "trust.CTO": 0.5, "morale.OPS": 0.6 }
   }
+};
+
+const deliveryFixture = {
+  delivery_id: "dl_1",
+  event_def_id: "ev_demo_budget",
+  deliverySeq: 1,
+  module: "MKT",
+  kind: "decision",
+  type: "normal",
+  narrative: { from: "CMO", channel: "email", subject: "Q3 投流预算追加申请", body: "申请追加 200 万投流预算。" },
+  deliveredAtMs: 0,
+  deadlineAtMs: 300000,
+  status: "pending",
+  selection: { mode: "one" },
+  options: [
+    { id: "approve", label: "批准追加 200 万", interaction: "single" },
+    { id: "reject", label: "驳回，保住研发预算", interaction: "single" },
+    { id: "half", label: "折半 100 万＋对赌目标", interaction: "single" }
+  ]
+};
+
+const receiptFixture = {
+  delivery_id: "dl_1",
+  inputSeq: 1,
+  acceptedAtMs: 12000,
+  scoredLatencyMs: 12000,
+  keyScore: 0.8,
+  timeScore: 1,
+  newState: { business: { BudgetPool: 1000 }, org: { "trust.CMO": 0.5 } }
 };
 
 const authedUser = {
@@ -227,6 +257,53 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByText("1000")).toBeInTheDocument();
     expect(screen.getAllByText("0.50").length).toBeGreaterThan(0);
     expect(screen.getByText("本季剩余")).toBeInTheDocument();
+  });
+
+  it("S2.2 对局收件箱：选选项提交，显示契约回执", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: { items: [deliveryFixture] } });
+    (api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: receiptFixture });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("heading", { name: "Q3 投流预算追加申请" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /批准追加 200 万/ }));
+    fireEvent.click(screen.getByRole("button", { name: "提交决策" }));
+
+    expect(await screen.findByText("0.80")).toBeInTheDocument();
+    expect(screen.getByText("1.00")).toBeInTheDocument();
+    expect(screen.getByText("该决策已作答，不可重复提交。")).toBeInTheDocument();
+
+    const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls[0]?.[0]).toBe("/runs/r1/decisions");
+    expect(calls[0]?.[1]).toEqual({ delivery_id: "dl_1", interaction: "single", optionId: "approve" });
+    const config = calls[0]?.[2] as { headers: Record<string, string> };
+    expect(typeof config.headers["Idempotency-Key"]).toBe("string");
+    expect(config.headers["Idempotency-Key"].length).toBeGreaterThan(10);
+  });
+
+  it("S2.2 已作答的决策不可再选", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: { items: [{ ...deliveryFixture, status: "answered" }] }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("该决策已作答，不可重复提交。")).toBeInTheDocument();
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).toBeDisabled();
+    }
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

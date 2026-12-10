@@ -5,16 +5,26 @@ import { z } from "zod";
 
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
-import { DEMO_RULES_VERSION } from "./demo-version";
+import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
+import { normalizeKeyScore, rawKeyScore, timeScoreFor } from "./scoring";
 
 const DEMO_VERSION_ID = "demo-v1";
 const RULES_VERSION = DEMO_RULES_VERSION;
-const ROLE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 const createRunSchema = z.object({
   versionId: z.string().min(1).max(128),
-  roleKey: z.string().regex(ROLE_KEY_PATTERN)
+  roleKey: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
 });
+
+/** 契约：additionalProperties=false → 用 strict；本轮只投递单选事件。 */
+const decisionSchema = z
+  .object({
+    delivery_id: z.string().min(1).max(128),
+    interaction: z.literal("single"),
+    optionId: z.string().min(1).max(128),
+    latencyMs: z.number().int().min(0).max(9007199254740991).optional()
+  })
+  .strict();
 
 interface VersionClockConfig {
   quarters: number;
@@ -26,7 +36,27 @@ interface VersionClockConfig {
 interface VersionConfig {
   roles: string[];
   clock: VersionClockConfig;
+  timeBands?: TimeBand[];
   initialState: { business: Record<string, number>; org: Record<string, number> };
+}
+
+interface DemoOption {
+  id: string;
+  label: string;
+  interaction: string;
+  scoreKey: Record<string, number>;
+  effects: unknown;
+}
+
+interface DemoEventRow {
+  id: string;
+  module: string;
+  kind: string;
+  type: string;
+  narrative: Prisma.JsonValue;
+  selection: Prisma.JsonValue;
+  options: Prisma.JsonValue;
+  responseWindowSec: number;
 }
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -61,6 +91,36 @@ function toRunView(
     },
     state: run.state?.state
   };
+}
+
+function toDeliveryView(delivery: {
+  id: string;
+  eventDefId: string;
+  deliverySeq: number;
+  deliveredAtMs: number;
+  deadlineAtMs: number;
+  status: string;
+  eventDef: DemoEventRow;
+}) {
+  const options = delivery.eventDef.options as unknown as DemoOption[];
+  return {
+    delivery_id: delivery.id,
+    event_def_id: delivery.eventDefId,
+    deliverySeq: delivery.deliverySeq,
+    module: delivery.eventDef.module,
+    kind: delivery.eventDef.kind,
+    type: delivery.eventDef.type,
+    narrative: delivery.eventDef.narrative,
+    deliveredAtMs: delivery.deliveredAtMs,
+    deadlineAtMs: delivery.deadlineAtMs,
+    status: delivery.status,
+    selection: delivery.eventDef.selection,
+    options: options.map((option) => ({ id: option.id, label: option.label, interaction: option.interaction }))
+  };
+}
+
+function activeMs(startedAt: Date): number {
+  return Math.max(0, Date.now() - startedAt.getTime());
 }
 
 export function runsRouter(): Router {
@@ -103,7 +163,181 @@ export function runsRouter(): Router {
         include: { state: true }
       });
 
+      // 演示版本的第一条事件在开局时投递（S3.6 起改由事件引擎按 tick 投递）
+      const eventDef = await prisma.eventDef.findFirst({
+        where: { versionId: version.id },
+        orderBy: { id: "asc" }
+      });
+      if (eventDef) {
+        await prisma.delivery.create({
+          data: {
+            runId: run.id,
+            eventDefId: eventDef.id,
+            deliverySeq: 1,
+            deliveredAtMs: 0,
+            deadlineAtMs: eventDef.responseWindowSec * 1000,
+            status: "pending"
+          }
+        });
+      }
+
       res.status(201).json(toRunView(run, config));
+    })
+  );
+
+  router.get(
+    "/:runId/inbox",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const run = await prisma.run.findFirst({ where: { id: req.params.runId, userId: user.id } });
+      if (!run) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+
+      const deliveries = await prisma.delivery.findMany({
+        where: { runId: run.id },
+        include: { eventDef: true },
+        orderBy: { deliverySeq: "asc" }
+      });
+
+      res.status(200).json({ items: deliveries.map(toDeliveryView) });
+    })
+  );
+
+  router.post(
+    "/:runId/decisions",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const idempotencyKey = req.header("Idempotency-Key");
+      const keyCheck = z.string().min(1).max(128).safeParse(idempotencyKey);
+      if (!keyCheck.success) {
+        res.status(400).json({ error: { code: "MISSING_IDEMPOTENCY_KEY", message: "缺少 Idempotency-Key 请求头" } });
+        return;
+      }
+
+      const parsed = decisionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: { code: "INVALID_INPUT", message: "作答格式不符合契约" } });
+        return;
+      }
+
+      const run = await prisma.run.findFirst({
+        where: { id: req.params.runId, userId: user.id },
+        include: { state: true }
+      });
+      if (!run) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+
+      const payloadHash = crypto
+        .createHash("sha256")
+        .update(JSON.stringify({ delivery_id: parsed.data.delivery_id, interaction: parsed.data.interaction, optionId: parsed.data.optionId }))
+        .digest("hex");
+
+      const existingKey = await prisma.idempotencyKey.findUnique({
+        where: { runId_key: { runId: run.id, key: keyCheck.data } },
+        include: { decision: true }
+      });
+      if (existingKey) {
+        if (existingKey.payloadHash !== payloadHash) {
+          res.status(409).json({ error: { code: "IDEMPOTENCY_CONFLICT", message: "同一幂等键对应了不同的作答内容" } });
+          return;
+        }
+        res.status(200).json(receiptOf(existingKey.decision));
+        return;
+      }
+
+      const delivery = await prisma.delivery.findFirst({
+        where: { id: parsed.data.delivery_id, runId: run.id },
+        include: { eventDef: true }
+      });
+      if (!delivery) {
+        res.status(404).json({ error: { code: "DELIVERY_NOT_FOUND", message: "投递实例不存在" } });
+        return;
+      }
+      if (delivery.status !== "pending") {
+        res.status(409).json({ error: { code: "ALREADY_ANSWERED", message: "该决策已作答" } });
+        return;
+      }
+
+      const acceptedAtMs = activeMs(run.startedAt);
+      if (acceptedAtMs >= delivery.deadlineAtMs) {
+        await prisma.delivery.update({ where: { id: delivery.id }, data: { status: "expired" } });
+        res.status(409).json({ error: { code: "EXPIRED", message: "该决策已超过作答时限" } });
+        return;
+      }
+
+      const options = delivery.eventDef.options as unknown as DemoOption[];
+      const option = options.find((item) => item.id === parsed.data.optionId);
+      if (!option) {
+        res.status(400).json({ error: { code: "INVALID_OPTION", message: "选项不属于该决策" } });
+        return;
+      }
+
+      const rawScores = options.map((item) => rawKeyScore(item.scoreKey));
+      const raw = rawKeyScore(option.scoreKey);
+      const keyScore = normalizeKeyScore(raw, rawScores);
+      const bands = (await versionBands(run.versionId)) ?? DEMO_TIME_BANDS;
+      const scoredLatencyMs = Math.max(0, acceptedAtMs - delivery.deliveredAtMs);
+      const timeScore = timeScoreFor(scoredLatencyMs, bands);
+      const newState = run.state?.state ?? { business: {}, org: {} };
+
+      try {
+        const decision = await prisma.$transaction(async (tx) => {
+          const claimed = await tx.delivery.updateMany({
+            where: { id: delivery.id, status: "pending" },
+            data: { status: "answered" }
+          });
+          if (claimed.count === 0) throw new AlreadyAnsweredError();
+
+          const updatedRun = await tx.run.update({ where: { id: run.id }, data: { inputSeq: { increment: 1 } } });
+
+          const created = await tx.decision.create({
+            data: {
+              runId: run.id,
+              deliveryId: delivery.id,
+              inputSeq: updatedRun.inputSeq,
+              interaction: parsed.data.interaction,
+              optionId: option.id,
+              acceptedAtMs,
+              scoredLatencyMs,
+              keyRaw: raw,
+              keyScore,
+              timeScore,
+              newState: newState as Prisma.InputJsonValue,
+              clientLatencyMs: parsed.data.latencyMs ?? null
+            }
+          });
+
+          await tx.idempotencyKey.create({
+            data: { runId: run.id, key: keyCheck.data, payloadHash, decisionId: created.id }
+          });
+
+          return created;
+        });
+
+        res.status(200).json(receiptOf(decision));
+      } catch (error) {
+        if (error instanceof AlreadyAnsweredError) {
+          res.status(409).json({ error: { code: "ALREADY_ANSWERED", message: "该决策已作答" } });
+          return;
+        }
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          const raced = await prisma.idempotencyKey.findUnique({
+            where: { runId_key: { runId: run.id, key: keyCheck.data } },
+            include: { decision: true }
+          });
+          if (raced && raced.payloadHash === payloadHash) {
+            res.status(200).json(receiptOf(raced.decision));
+            return;
+          }
+          res.status(409).json({ error: { code: "ALREADY_ANSWERED", message: "该决策已作答" } });
+          return;
+        }
+        throw error;
+      }
     })
   );
 
@@ -126,6 +360,34 @@ export function runsRouter(): Router {
   );
 
   return router;
+
+  async function versionBands(versionId: string): Promise<TimeBand[] | null> {
+    const version = await prisma.simVersion.findUnique({ where: { id: versionId } });
+    const config = version?.config as unknown as VersionConfig | undefined;
+    return config?.timeBands ?? null;
+  }
+}
+
+class AlreadyAnsweredError extends Error {}
+
+function receiptOf(decision: {
+  deliveryId: string;
+  inputSeq: number;
+  acceptedAtMs: number;
+  scoredLatencyMs: number;
+  keyScore: number;
+  timeScore: number;
+  newState: Prisma.JsonValue;
+}) {
+  return {
+    delivery_id: decision.deliveryId,
+    inputSeq: decision.inputSeq,
+    acceptedAtMs: decision.acceptedAtMs,
+    scoredLatencyMs: decision.scoredLatencyMs,
+    keyScore: decision.keyScore,
+    timeScore: decision.timeScore,
+    newState: decision.newState
+  };
 }
 
 export { DEMO_VERSION_ID, RULES_VERSION };
