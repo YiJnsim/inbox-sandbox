@@ -7,6 +7,7 @@ import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
 import { normalizeKeyScore, rawKeyScore, timeScoreFor } from "./scoring";
+import { parseStateOrThrow } from "./state-schema";
 
 const DEMO_VERSION_ID = "demo-v1";
 const RULES_VERSION = DEMO_RULES_VERSION;
@@ -92,7 +93,7 @@ function toRunView(
       nextTickAtMs: clock.tickSeconds * 1000,
       quarterEndsAtMs: clock.ticksPerQuarter * clock.tickSeconds * 1000
     },
-    state: run.state?.state
+    state: parseStateOrThrow(run.state?.state)
   };
 }
 

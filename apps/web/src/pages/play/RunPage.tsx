@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import StatePanel from "../../components/StatePanel";
 import { api, errorMessage } from "../../lib/api";
 import { ROLES, type RunView } from "../../types/run";
 
@@ -11,14 +12,6 @@ function formatRemaining(ms: number | null): string {
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
-
-const BUSINESS_LABELS: Record<string, string> = {
-  BudgetPool: "可用预算（万）",
-  Revenue: "营收（万）",
-  Cost: "成本（万）",
-  Share: "市场份额",
-  DeliveryEff: "交付效率"
-};
 
 export default function RunPage() {
   const { runId } = useParams();
@@ -58,8 +51,6 @@ export default function RunPage() {
 
   const remaining = run.clock.quarterEndsAtMs === null ? null : run.clock.quarterEndsAtMs - run.clock.elapsedMs;
   const role = ROLES.find((item) => item.key === run.roleKey);
-  const businessEntries = Object.entries(run.state.business);
-  const orgEntries = Object.entries(run.state.org).sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
@@ -83,31 +74,7 @@ export default function RunPage() {
         <p className="mt-3 text-xs text-slate-500">时钟与事件推进将在 S3 接入；本步只验证开局与初始状态落库。</p>
       </header>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <section className="rounded-2xl border border-slate-800 p-6">
-          <h2 className="text-sm font-medium text-slate-300">业务状态</h2>
-          <dl className="mt-4 space-y-2">
-            {businessEntries.map(([key, value]) => (
-              <div className="flex items-center justify-between" key={key}>
-                <dt className="text-xs text-slate-500">{BUSINESS_LABELS[key] ?? key}</dt>
-                <dd className="text-sm text-slate-100 tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <section className="rounded-2xl border border-slate-800 p-6">
-          <h2 className="text-sm font-medium text-slate-300">组织状态（0–1）</h2>
-          <dl className="mt-4 space-y-2">
-            {orgEntries.map(([key, value]) => (
-              <div className="flex items-center justify-between" key={key}>
-                <dt className="text-xs text-slate-500">{key}</dt>
-                <dd className="text-sm text-slate-100 tabular-nums">{value.toFixed(2)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </div>
+      <StatePanel state={run.state} />
 
       <div className="mt-8 flex flex-wrap items-center gap-4 text-sm">
         <Link

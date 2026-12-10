@@ -32,7 +32,7 @@ const runFixture = {
   clock: { quarter: 1, tick: 0, elapsedMs: 0, nextTickAtMs: 60000, quarterEndsAtMs: 780000 },
   state: {
     business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },
-    org: { "trust.CMO": 0.5, "trust.CTO": 0.5, "morale.OPS": 0.6 }
+    org: { "trust.CMO": 0.5, "trust.CTO": 0.5, "morale.OPS": 0.6, "friction.RND.OPS": 0.2, TechDebt: 0.3 }
   }
 };
 
@@ -270,6 +270,25 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByText("1000")).toBeInTheDocument();
     expect(screen.getAllByText("0.50").length).toBeGreaterThan(0);
     expect(screen.getByText("本季剩余")).toBeInTheDocument();
+  });
+
+  it("S3.1 状态面板：双层分组与中文标签", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: runFixture });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1"]}>
+        <Routes>
+          <Route path="/play/runs/:runId" element={<RunPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("对 CMO 的信任")).toBeInTheDocument();
+    expect(screen.getByText("运营士气")).toBeInTheDocument();
+    expect(screen.getByText("研发 ↔ 运营 摩擦")).toBeInTheDocument();
+    expect(screen.getByText("技术债")).toBeInTheDocument();
+    expect(screen.getByLabelText("业务状态")).toBeInTheDocument();
+    expect(screen.getByLabelText("组织状态")).toBeInTheDocument();
   });
 
   it("S2.2 对局收件箱：选选项提交，显示契约回执", async () => {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { authRouter } from "./auth/router";
 import { config } from "./config";
 import { runsRouter } from "./runs/router";
+import { StateInvalidError } from "./runs/state-schema";
 
 /** 本地开发：apps/server/dist/../../web/dist → apps/web/dist */
 const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, "../../web/dist");
@@ -54,6 +55,11 @@ export function createApp(options: AppOptions = {}): Express {
   }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof StateInvalidError) {
+      console.error("[server] state contract violation:", err.detail);
+      res.status(500).json({ error: { code: "STATE_INVALID", message: "对局状态不符合契约，已停止返回" } });
+      return;
+    }
     console.error("[server] unhandled error", err);
     res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "服务器开小差了，请稍后再试" } });
   });
