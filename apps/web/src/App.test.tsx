@@ -13,6 +13,7 @@ vi.mock("./lib/api", () => ({
 import App from "./App";
 import { api } from "./lib/api";
 import InboxPage from "./pages/play/InboxPage";
+import ReportPage from "./pages/play/ReportPage";
 import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
 import StartPage from "./pages/play/StartPage";
@@ -62,6 +63,18 @@ const receiptFixture = {
   keyScore: 0.8,
   timeScore: 1,
   newState: { business: { BudgetPool: 1000 }, org: { "trust.CMO": 0.5 } }
+};
+
+const reportFixture = {
+  runId: "r1",
+  status: "provisional" as const,
+  total: null,
+  modules: [
+    { module: "MKT", normalizedWeight: 0.3, keyScore: 0.8, stateScore: null, timeScore: 1, total: null },
+    { module: "OPS", normalizedWeight: 0.25, keyScore: null, stateScore: null, timeScore: null, total: null },
+    { module: "RND", normalizedWeight: 0.25, keyScore: null, stateScore: null, timeScore: null, total: null },
+    { module: "HR", normalizedWeight: 0.2, keyScore: null, stateScore: null, timeScore: null, total: null }
+  ]
 };
 
 const authedUser = {
@@ -322,6 +335,26 @@ describe("S1.1 学生端与收件箱", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(screen.getByText(/0:0[12]/)).toBeInTheDocument();
+  });
+
+  it("S2.4 报告：两通道分可见，无证据模块为 —，总分为 null 不填 0", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: reportFixture });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/report"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/report" element={<ReportPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("暂不可计算")).toBeInTheDocument();
+    expect(screen.getByText("0.80")).toBeInTheDocument();
+    expect(screen.getByText("1.00")).toBeInTheDocument();
+    expect(screen.getByText("30%")).toBeInTheDocument();
+    expect(screen.getAllByText("待接入").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(screen.getByText(/provisional/)).toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

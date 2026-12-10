@@ -66,6 +66,8 @@ export const DEMO_VERSION_CONFIG = {
   roles: ["CEO", "CMO", "CFO", "COO", "HRD"],
   enabledModules: ["MKT", "OPS", "RND", "HR"],
   normalRatio: 0.8,
+  weights: { MKT: 0.3, OPS: 0.25, RND: 0.25, HR: 0.2 },
+  channelWeights: { key: 2, state: 2, time: 1 },
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 13, tickSeconds: 60 },
   timeBands: DEMO_TIME_BANDS,
   initialState: {

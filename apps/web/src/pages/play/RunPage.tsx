@@ -116,6 +116,9 @@ export default function RunPage() {
         >
           进入收件箱
         </Link>
+        <Link className="text-sky-400 hover:text-sky-300" to={`/play/runs/${run.runId}/report`}>
+          查看报告
+        </Link>
         <Link className="text-sky-400 hover:text-sky-300" to="/play/start">
           再开一局
         </Link>

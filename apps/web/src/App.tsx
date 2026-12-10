@@ -8,6 +8,7 @@ import LoginPage from "./pages/LoginPage";
 import InboxPage from "./pages/play/InboxPage";
 import PlayHomePage from "./pages/play/PlayHomePage";
 import PlayLayout from "./pages/play/PlayLayout";
+import ReportPage from "./pages/play/ReportPage";
 import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
 import StartPage from "./pages/play/StartPage";
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="start" element={<StartPage />} />
           <Route path="runs/:runId" element={<RunPage />} />
           <Route path="runs/:runId/inbox" element={<RunInboxPage />} />
+          <Route path="runs/:runId/report" element={<ReportPage />} />
         </Route>
 
         {/* 教师端 / 管理端：路由先按约定固定，功能在后续里程碑接入 */}

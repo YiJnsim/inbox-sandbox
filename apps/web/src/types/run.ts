@@ -67,3 +67,18 @@ export interface DecisionReceipt {
   timeScore: number;
   newState: RunState;
 }
+export interface ModuleScore {
+  module: string;
+  normalizedWeight: number;
+  keyScore: number | null;
+  stateScore: number | null;
+  timeScore: number | null;
+  total: number | null;
+}
+
+export interface RunReport {
+  runId: string;
+  status: "provisional" | "final";
+  total: number | null;
+  modules: ModuleScore[];
+}

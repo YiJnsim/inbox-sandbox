@@ -37,6 +37,9 @@ interface VersionConfig {
   roles: string[];
   clock: VersionClockConfig;
   timeBands?: TimeBand[];
+  enabledModules?: string[];
+  weights?: Record<string, number>;
+  channelWeights?: { key: number; state: number; time: number };
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
@@ -338,6 +341,55 @@ export function runsRouter(): Router {
         }
         throw error;
       }
+    })
+  );
+
+  router.get(
+    "/:runId/report",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const run = await prisma.run.findFirst({
+        where: { id: req.params.runId, userId: user.id },
+        include: {
+          version: true,
+          decisions: {
+            include: { delivery: { include: { eventDef: true } } }
+          }
+        }
+      });
+
+      if (!run) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+
+      const config = run.version.config as unknown as VersionConfig;
+      const enabled = config.enabledModules ?? ["MKT", "OPS", "RND", "HR"];
+      const weights = config.weights ?? {};
+      const weightSum = enabled.reduce((sum, moduleKey) => sum + (weights[moduleKey] ?? 0), 0);
+
+      const mean = (values: number[]): number | null =>
+        values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
+
+      const modules = enabled.map((moduleKey) => {
+        const decided = run.decisions.filter((decision) => decision.delivery.eventDef.module === moduleKey);
+        return {
+          module: moduleKey,
+          normalizedWeight: weightSum > 0 ? (weights[moduleKey] ?? 0) / weightSum : 0,
+          keyScore: mean(decided.map((decision) => decision.keyScore)),
+          stateScore: null,
+          timeScore: mean(decided.map((decision) => decision.timeScore)),
+          total: null
+        };
+      });
+
+      // 契约：状态通道未接入 → 模块分与总分不可计算，报告为 provisional，total 必须为 null。
+      res.status(200).json({
+        runId: run.id,
+        status: "provisional",
+        total: null,
+        modules
+      });
     })
   );
 
