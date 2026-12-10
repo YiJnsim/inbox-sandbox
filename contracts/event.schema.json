@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "事件模板、投递与作答（WP0 v1.0）",
+  "$ref": "#/$defs/EventDefinition",
+  "$defs": {
+    "EventType": { "enum": ["normal", "macro", "crisis"] },
+    "EventKind": { "enum": ["decision", "fyi", "notice"] },
+    "ActiveModule": { "enum": ["MKT", "OPS", "RND", "HR"] },
+    "Interaction": { "enum": ["single", "multi", "slider", "composite"] },
+    "Narrative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "channel", "body"],
+      "properties": {
+        "from": { "$ref": "./state.schema.json#/$defs/Key" },
+        "channel": { "enum": ["email", "im", "popup"] },
+        "subject": { "type": "string" },
+        "body": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Selection": {
+      "description": "one 从单选、滑块、复合选项中择一；many 从多选选项中提交去重后的集合，min/max 约束数量，max 不得超过可选项数。",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["mode"], "properties": { "mode": { "const": "one" } } },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "min", "max"],
+          "properties": { "mode": { "const": "many" }, "min": { "type": "integer", "minimum": 1 }, "max": { "type": "integer", "minimum": 1 } }
+        }
+      ]
+    },
+    "Slider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "step", "unit"],
+      "description": "发布时校验 min < max，且 (max-min)/step 为整数。提交值须在闭区间 [min,max] 内并落在从 min 起的步长格点；使用规则版本定义的十进制精度。",
+      "properties": {
+        "min": { "type": "number" }, "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 }, "unit": { "type": "string", "minLength": 1 }
+      }
+    },
+    "SliderMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "./state.schema.json#/$defs/Key" },
+      "additionalProperties": { "$ref": "#/$defs/Slider" }
+    },
+    "OptionControls": {
+      "type": "object",
+      "required": ["id", "label", "interaction"],
+      "properties": {
+        "id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "label": { "type": "string", "minLength": 1 },
+        "interaction": { "$ref": "#/$defs/Interaction" },
+        "sliderMeta": { "$ref": "#/$defs/Slider" },
+        "sliderParams": { "$ref": "#/$defs/SliderMap" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "interaction": { "const": "slider" } } },
+          "then": { "required": ["sliderMeta"], "not": { "required": ["sliderParams"] } },
+          "else": { "not": { "required": ["sliderMeta"] } }
+        },
+        {
+          "if": { "properties": { "interaction": { "const": "composite" } } },
+          "then": { "required": ["sliderParams"] },
+          "else": { "not": { "required": ["sliderParams"] } }
+        }
+      ]
+    },
+    "PlayerOption": {
+      "$ref": "#/$defs/OptionControls",
+      "unevaluatedProperties": false
+    },
+    "Effects": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "组织差量以内容点计，业务差量用状态单位。按状态键合并 stateDeltas、trustEffects、frictionEffects：同键同值只用一次；同键不同值拒绝该定义，而非相加。随后按各变量换算。不同已选选项的贡献按稳定选项 ID 顺序聚合，组织值最后统一限幅；预算操作单独逐步验算，整笔作答原子提交。",
+      "properties": {
+        "stateDeltas": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "anyOf": [{ "$ref": "./state.schema.json#/$defs/OrgKey" }, { "$ref": "./state.schema.json#/$defs/BusinessDeltaKey" }] },
+          "additionalProperties": { "type": "number" }
+        },
+        "trustEffects": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "allOf": [{ "$ref": "./state.schema.json#/$defs/OrgKey" }, { "pattern": "^trust\\." }] },
+          "additionalProperties": { "type": "number" }
+        },
+        "frictionEffects": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "allOf": [{ "$ref": "./state.schema.json#/$defs/OrgKey" }, { "pattern": "^friction\\." }] },
+          "additionalProperties": { "type": "number" }
+        },
+        "budgetEffects": { "type": "array", "minItems": 1, "items": { "$ref": "./state.schema.json#/$defs/BudgetEffect" } }
+      }
+    },
+    "FollowUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_def_id", "delay_sec"],
+      "properties": {
+        "event_def_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "delay_sec": { "type": "integer", "minimum": 0, "description": "从原作答被服务端接受起算的有效对局秒数。零秒后续在原作答提交后投递；按秒投递不结算 tick 或营收。" }
+      }
+    },
+    "ScoreKey": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "./state.schema.json#/$defs/Key" },
+      "additionalProperties": { "type": "number" },
+      "description": "被冻结的 SME 技能键值，允许正、零、负分。滑块在本版不单独改变键表值，经营后果可随参数变化。"
+    },
+    "AuthorOption": {
+      "$ref": "#/$defs/OptionControls",
+      "unevaluatedProperties": false,
+      "properties": {
+        "effects": { "$ref": "#/$defs/Effects" },
+        "parameterEffects": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "$ref": "./state.schema.json#/$defs/Key" },
+          "additionalProperties": { "$ref": "#/$defs/Effects" },
+          "description": "滑块按 (提交值-min) 乘以每单位效果；普通滑块键固定为 value，复合选项键取已声明的 sliderParams。静态效果先于参数效果，参数键稳定排序，系数算出零金额的预算操作不执行。"
+        },
+        "scoreKey": { "$ref": "#/$defs/ScoreKey" },
+        "followUpTriggers": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/FollowUp" } }
+      },
+      "if": { "properties": { "interaction": { "enum": ["single", "multi"] } }, "required": ["interaction"] },
+      "then": { "not": { "required": ["parameterEffects"] } }
+    },
+    "Trigger": {
+      "description": "threshold 在 tick 的已提交状态上判断；同一模板不因阈值持续满足而逐 tick 重发。quarterCrisis 只能用于危机，每局每季只评估一次危机概率，使用 crisis 子流；通过后才从合格事件中选取，不逐牌、逐 tick 重抽。确定性后续分支不做额外概率判断。",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "delay_sec"],
+          "properties": { "kind": { "const": "start" }, "delay_sec": { "type": "integer", "minimum": 0, "description": "从开局起算的有效对局秒数。" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "stateKey", "operator", "value"],
+          "properties": { "kind": { "const": "threshold" }, "stateKey": { "$ref": "./state.schema.json#/$defs/StateKey" }, "operator": { "enum": ["lt", "lte", "eq", "gte", "gt"] }, "value": { "type": "number" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "properties": { "kind": { "enum": ["deck", "followUpOnly", "quarterCrisis"] } }
+        }
+      ]
+    },
+    "EventDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_def_id", "module", "kind", "type", "narrative", "trigger"],
+      "description": "event_def_id 识别冻结版本内的模板，不可作为作答标识。发布验证唯一选项 ID、状态键、角色、依赖、触发目标和数值对齐；normal 决策的各选项须声明至少一项组织效果（允许 0 点）及 SME 键。",
+      "properties": {
+        "event_def_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "module": { "$ref": "#/$defs/ActiveModule" },
+        "kind": { "$ref": "#/$defs/EventKind" },
+        "type": { "$ref": "#/$defs/EventType" },
+        "quarter": { "type": "integer", "minimum": 1, "description": "如声明，只在指定财季投递。" },
+        "narrative": { "$ref": "#/$defs/Narrative" },
+        "trigger": { "$ref": "#/$defs/Trigger" },
+        "selection": { "$ref": "#/$defs/Selection" },
+        "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/AuthorOption" } },
+        "responseWindowSec": { "type": "integer", "minimum": 1 },
+        "tags": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "visibleToRoles": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "./state.schema.json#/$defs/Key" } },
+        "crossModuleDeps": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/ActiveModule" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "decision" } } },
+          "then": { "required": ["selection", "options", "responseWindowSec"] },
+          "else": { "not": { "anyOf": [{ "required": ["selection"] }, { "required": ["options"] }, { "required": ["responseWindowSec"] }] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "decision" }, "type": { "const": "normal" } } },
+          "then": { "properties": { "options": { "items": { "required": ["scoreKey"], "anyOf": [{ "required": ["effects"] }, { "required": ["parameterEffects"] }] } } } }
+        },
+        {
+          "if": { "properties": { "selection": { "properties": { "mode": { "const": "many" } } } }, "required": ["selection"] },
+          "then": { "properties": { "options": { "items": { "properties": { "interaction": { "const": "multi" } } } } } },
+          "else": { "properties": { "options": { "items": { "properties": { "interaction": { "enum": ["single", "slider", "composite"] } } } } } }
+        },
+        {
+          "if": { "properties": { "trigger": { "properties": { "kind": { "const": "quarterCrisis" } } } } },
+          "then": { "properties": { "type": { "const": "crisis" }, "kind": { "const": "decision" } } }
+        }
+      ]
+    },
+    "Delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delivery_id", "event_def_id", "deliverySeq", "module", "kind", "type", "narrative", "deliveredAtMs"],
+      "description": "delivery_id 唯一识别对局中的投递实例；同模板可有不同实例。deliverySeq 是本局稳定投递序号，用于回放对齐。只读或通知无作答控件、不计事件配比；重复传输不产生新实例。",
+      "properties": {
+        "delivery_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "event_def_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "deliverySeq": { "type": "integer", "minimum": 1 },
+        "module": { "$ref": "#/$defs/ActiveModule" },
+        "kind": { "$ref": "#/$defs/EventKind" },
+        "type": { "$ref": "#/$defs/EventType" },
+        "narrative": { "$ref": "#/$defs/Narrative" },
+        "deliveredAtMs": { "$ref": "./state.schema.json#/$defs/ActiveMs" },
+        "deadlineAtMs": { "$ref": "./state.schema.json#/$defs/ActiveMs", "description": "最迟为终局时点；接受区间为 [deliveredAtMs, deadlineAtMs)。" },
+        "status": { "enum": ["pending", "answered", "expired"] },
+        "selection": { "$ref": "#/$defs/Selection" },
+        "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/PlayerOption" } }
+      },
+      "if": { "properties": { "kind": { "const": "decision" } } },
+      "then": { "required": ["deadlineAtMs", "status", "selection", "options"] },
+      "else": { "not": { "anyOf": [{ "required": ["deadlineAtMs"] }, { "required": ["status"] }, { "required": ["selection"] }, { "required": ["options"] }] } }
+    },
+    "DecisionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delivery_id", "interaction"],
+      "description": "仅对 delivery_id 作答。服务端按实例校验交互类型、选项归属、多选数量、滑块范围/步长与复合参数键全集。多选以集合提交；复合为一个选项加参数值对象。",
+      "properties": {
+        "delivery_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "interaction": { "$ref": "#/$defs/Interaction" },
+        "optionId": { "$ref": "./state.schema.json#/$defs/Id" },
+        "optionIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "./state.schema.json#/$defs/Id" } },
+        "sliderValue": { "type": "number" },
+        "sliderValues": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "./state.schema.json#/$defs/Key" }, "additionalProperties": { "type": "number" } },
+        "latencyMs": { "$ref": "./state.schema.json#/$defs/ActiveMs", "description": "可选客户端遥测；不参与作答有效性、幂等语义或计分。" }
+      },
+      "oneOf": [
+        { "properties": { "interaction": { "const": "single" } }, "required": ["optionId"], "not": { "anyOf": [{ "required": ["optionIds"] }, { "required": ["sliderValue"] }, { "required": ["sliderValues"] }] } },
+        { "properties": { "interaction": { "const": "multi" } }, "required": ["optionIds"], "not": { "anyOf": [{ "required": ["optionId"] }, { "required": ["sliderValue"] }, { "required": ["sliderValues"] }] } },
+        { "properties": { "interaction": { "const": "slider" } }, "required": ["optionId", "sliderValue"], "not": { "anyOf": [{ "required": ["optionIds"] }, { "required": ["sliderValues"] }] } },
+        { "properties": { "interaction": { "const": "composite" } }, "required": ["optionId", "sliderValues"], "not": { "anyOf": [{ "required": ["optionIds"] }, { "required": ["sliderValue"] }] } }
+      ]
+    },
+    "AcceptedDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputSeq", "deliverySeq", "event_def_id", "acceptedAtMs", "scoredLatencyMs", "input"],
+      "description": "同局按 inputSeq 恢复有序输入，接受时点和有效时延均由服务端记录。回放按 deliverySeq 对齐实例，不凭原 delivery_id 匹配；input 中不得持久化客户端 latencyMs 作为权威输入。",
+      "properties": {
+        "inputSeq": { "type": "integer", "minimum": 1 },
+        "deliverySeq": { "type": "integer", "minimum": 1 },
+        "event_def_id": { "$ref": "./state.schema.json#/$defs/Id" },
+        "acceptedAtMs": { "$ref": "./state.schema.json#/$defs/ActiveMs" },
+        "scoredLatencyMs": { "$ref": "./state.schema.json#/$defs/ActiveMs" },
+        "input": { "$ref": "#/$defs/DecisionInput", "not": { "required": ["latencyMs"] } }
+      }
+    }
+  }
+}

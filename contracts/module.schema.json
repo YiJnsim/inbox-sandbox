@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "模块清单与剧本运行配置（WP0 v1.0）",
+  "$ref": "#/$defs/ModuleManifest",
+  "$defs": {
+    "EventRefs": {
+      "type": "array", "uniqueItems": true,
+      "items": { "$ref": "./state.schema.json#/$defs/Id" }
+    },
+    "ModuleManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "version", "status", "configSchema", "operations", "stateVars", "normalEvents", "crisisEvents", "crossModuleEvents"],
+      "description": "清单引用版本内事件定义，不复制模板。停用模块的操作/事件不注册，耦合只读中性贡献，计分不纳入。FIN 仅保留接口元数据，不实例化任何状态、操作、事件。",
+      "properties": {
+        "id": { "enum": ["MKT", "OPS", "RND", "HR", "FIN"] },
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "$ref": "./state.schema.json#/$defs/Id" },
+        "status": { "enum": ["active", "locked"] },
+        "configSchema": { "type": "object", "description": "赛前设置的 JSON Schema；不允许可执行规则代码。" },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "label", "interaction"],
+            "properties": {
+              "id": { "$ref": "./state.schema.json#/$defs/Key" },
+              "label": { "type": "string", "minLength": 1 },
+              "interaction": { "$ref": "./event.schema.json#/$defs/Interaction" }
+            }
+          }
+        },
+        "stateVars": { "type": "array", "items": { "$ref": "./state.schema.json#/$defs/StateVariableDefinition" } },
+        "normalEvents": { "$ref": "#/$defs/EventRefs" },
+        "macroEvents": { "$ref": "#/$defs/EventRefs" },
+        "crisisEvents": { "$ref": "#/$defs/EventRefs" },
+        "crossModuleEvents": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["event_def_id", "dependsOnModules"],
+            "properties": {
+              "event_def_id": { "$ref": "./state.schema.json#/$defs/Id" },
+              "dependsOnModules": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "./event.schema.json#/$defs/ActiveModule" } }
+            }
+          },
+          "description": "依赖集合须与事件模板 crossModuleDeps 一致；事件所有者及全部依赖均启用且角色可见时才可投递。"
+        },
+        "reservedInterfaces": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stateVars", "operations", "events"],
+          "properties": {
+            "stateVars": { "const": ["cash", "leverage", "valuation", "stockPrice", "equityCapital"] },
+            "operations": { "const": ["issueBond", "issueEquity", "buyback", "dividend"] },
+            "events": { "const": ["shortSelling", "acquisition", "earnOut"] }
+          }
+        }
+      },
+      "if": { "properties": { "id": { "const": "FIN" } } },
+      "then": {
+        "required": ["reservedInterfaces"],
+        "properties": { "status": { "const": "locked" }, "operations": { "maxItems": 0 }, "stateVars": { "maxItems": 0 }, "normalEvents": { "maxItems": 0 }, "macroEvents": { "maxItems": 0 }, "crisisEvents": { "maxItems": 0 }, "crossModuleEvents": { "maxItems": 0 } }
+      },
+      "else": { "properties": { "status": { "const": "active" } }, "not": { "required": ["reservedInterfaces"] } }
+    },
+    "NonnegativeWeight": { "type": "number", "minimum": 0 },
+    "ModuleWeights": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "properties": {
+        "MKT": { "$ref": "#/$defs/NonnegativeWeight" }, "OPS": { "$ref": "#/$defs/NonnegativeWeight" },
+        "RND": { "$ref": "#/$defs/NonnegativeWeight" }, "HR": { "$ref": "#/$defs/NonnegativeWeight" }
+      },
+      "description": "每个启用模块均需配置权重；启用模块权重之和须大于零，停用模块不计入分母。"
+    },
+    "TimeBand": {
+      "type": "object", "additionalProperties": false, "required": ["throughMs", "score"],
+      "properties": {
+        "throughMs": { "anyOf": [{ "$ref": "./state.schema.json#/$defs/ActiveMs" }, { "type": "null" }] },
+        "score": { "$ref": "./state.schema.json#/$defs/Normalized" }
+      }
+    },
+    "TimeBands": {
+      "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TimeBand" },
+      "description": "有限 throughMs 是含边界的递增上界，最后一档 throughMs 为 null；分数非递增。超时取最后一档，不自动代选。"
+    },
+    "StateObjective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "stateKey", "module", "weight", "aggregation", "direction", "targets"],
+      "properties": {
+        "id": { "$ref": "./state.schema.json#/$defs/Key" },
+        "stateKey": { "$ref": "./state.schema.json#/$defs/StateKey" },
+        "module": { "$ref": "./event.schema.json#/$defs/ActiveModule" },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "aggregation": { "enum": ["last", "sum", "mean"] },
+        "direction": { "enum": ["maximize", "minimize", "targetRange"] },
+        "targets": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["zeroAt", "fullAt"],
+              "properties": { "zeroAt": { "type": "number" }, "fullAt": { "type": "number" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["min", "max", "zeroBelow", "zeroAbove"],
+              "properties": { "min": { "type": "number" }, "max": { "type": "number" }, "zeroBelow": { "type": "number" }, "zeroAbove": { "type": "number" } }
+            }
+          ]
+        }
+      },
+      "if": { "properties": { "direction": { "const": "targetRange" } } },
+      "then": { "properties": { "targets": { "required": ["min", "max", "zeroBelow", "zeroAbove"] } } },
+      "else": { "properties": { "targets": { "required": ["zeroAt", "fullAt"] } } }
+    },
+    "ScoringPolicy": {
+      "type": "object", "additionalProperties": false, "required": ["channelWeights", "objectives", "timeBands"],
+      "description": "权重、目标、时间档在发布时锁定；数值关系及聚合规则见 scoring.spec.md。",
+      "properties": {
+        "channelWeights": {
+          "type": "object", "additionalProperties": false, "required": ["key", "state", "time"],
+          "properties": { "key": { "$ref": "#/$defs/NonnegativeWeight" }, "state": { "$ref": "#/$defs/NonnegativeWeight" }, "time": { "$ref": "#/$defs/NonnegativeWeight" } }
+        },
+        "objectives": { "type": "array", "items": { "$ref": "#/$defs/StateObjective" } },
+        "timeBands": {
+          "type": "object", "additionalProperties": false, "required": ["single", "multi", "slider", "composite"],
+          "properties": { "single": { "$ref": "#/$defs/TimeBands" }, "multi": { "$ref": "#/$defs/TimeBands" }, "slider": { "$ref": "#/$defs/TimeBands" }, "composite": { "$ref": "#/$defs/TimeBands" } }
+        }
+      }
+    },
+    "ScenarioConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabledModules", "weights", "timeConfig", "scoring", "stateVars"],
+      "description": "按实际可作答投递实例计配比，FYI、通知和重传不计。每财季每启用模块至少一个可见的常态决策优先于配比；如果候选或分支使软目标不可达，记录实际配比与偏差原因，不重复凑数。发布时校验角色/依赖过滤后仍能满足最低覆盖。",
+      "properties": {
+        "enabledModules": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "./event.schema.json#/$defs/ActiveModule" } },
+        "normalRatio": { "$ref": "./state.schema.json#/$defs/Normalized", "default": 0.8, "description": "常态目标占比，宏观和危机合计占其余份额；默认不是不可调整的上线硬阈值。" },
+        "weights": { "$ref": "#/$defs/ModuleWeights" },
+        "timeConfig": { "$ref": "./state.schema.json#/$defs/ClockConfig" },
+        "scoring": { "$ref": "#/$defs/ScoringPolicy" },
+        "stateVars": { "type": "array", "minItems": 1, "items": { "$ref": "./state.schema.json#/$defs/StateVariableDefinition" } },
+        "seed": { "$ref": "./state.schema.json#/$defs/Seed" },
+        "coupling": { "type": "object", "description": "版本化的剧本参数。未获 SME 校准的参数只用于演示验收；危机概率参数由规则版本解释，每季只评估一次。" },
+        "orgConfigId": { "$ref": "./state.schema.json#/$defs/Id" },
+        "businessTypeId": { "$ref": "./state.schema.json#/$defs/Id" }
+      }
+    }
+  }
+}

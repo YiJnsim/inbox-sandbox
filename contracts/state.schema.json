@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "仿真双层状态（WP0 v1.0）",
+  "description": "对局状态只有 business 和 org；FIN 不实例化。单局的变量定义、时间配置、初值、种子与规则版本在开局锁定。",
+  "$ref": "#/$defs/State",
+  "x-organizationPointConversion": {
+    "unit": "contentPoint",
+    "formula": "normalizedDelta = authoredPoints * variable.pointsToState",
+    "table": [
+      { "keyPattern": "trust.<departmentKey>", "pointsToState": 0.10 },
+      { "keyPattern": "morale.<departmentKey>", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "friction.<departmentKey>.<departmentKey>", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "mediaRelation[.<relationKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "keyCustomerRelation[.<relationKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "supplierRelation[.<relationKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "complianceClimate[.<scopeKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "factionBalance[.<factionKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "retention[.<scopeKey>]", "pointsToState": "versioned-variable-definition" },
+      { "keyPattern": "TechDebt", "pointsToState": "versioned-variable-definition" }
+    ]
+  },
+  "$defs": {
+    "Key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$" },
+    "Id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "Normalized": { "type": "number", "minimum": 0, "maximum": 1 },
+    "ActiveMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "Money": { "type": "number", "minimum": 0, "description": "金额以万元计。" },
+    "OrgKey": {
+      "type": "string",
+      "pattern": "^(?:(?:trust|morale)\\.[A-Za-z][A-Za-z0-9_-]{0,63}|friction\\.[A-Za-z][A-Za-z0-9_-]{0,63}\\.[A-Za-z][A-Za-z0-9_-]{0,63}|(?:mediaRelation|keyCustomerRelation|supplierRelation|complianceClimate|factionBalance|retention)(?:\\.[A-Za-z][A-Za-z0-9_-]{0,63})?|TechDebt)$"
+    },
+    "BusinessDeltaKey": {
+      "type": "string",
+      "enum": ["Share", "Price", "Capacity", "Inventory", "ProductStrength", "Sentiment"],
+      "description": "可直接加差量的业务变量，按各自状态单位计。预算只能经预算操作改变；营收、成本和交付指标不经通用差量写入。"
+    },
+    "BusinessKey": {
+      "anyOf": [
+        { "$ref": "#/$defs/BusinessDeltaKey" },
+        { "enum": ["BudgetPool", "Revenue", "Cost", "DeliveryRate", "DeliveryEff"] },
+        { "type": "string", "pattern": "^budget\\.[A-Za-z][A-Za-z0-9_-]{0,63}$" }
+      ]
+    },
+    "StateKey": { "anyOf": [{ "$ref": "#/$defs/BusinessKey" }, { "$ref": "#/$defs/OrgKey" }] },
+    "State": {
+      "type": "object",
+      "required": ["business", "org"],
+      "additionalProperties": false,
+      "properties": {
+        "business": { "$ref": "#/$defs/BusinessState" },
+        "org": { "$ref": "#/$defs/OrgState" }
+      }
+    },
+    "BusinessState": {
+      "type": "object",
+      "required": ["BudgetPool"],
+      "additionalProperties": false,
+      "properties": {
+        "BudgetPool": { "$ref": "#/$defs/Money", "description": "全公司未用预算，包含已分配和未分配余额；不是现金。须不小于各部门预算余额之和。" },
+        "Revenue": { "$ref": "#/$defs/Money", "description": "当季已结算的收入累计；季末先采样并结算，再重置下一季累计。" },
+        "Cost": { "$ref": "#/$defs/Money", "description": "当季已结算的成本累计；季末先采样并结算，再重置下一季累计。" },
+        "Share": { "$ref": "#/$defs/Normalized" },
+        "Price": { "$ref": "#/$defs/Money", "description": "万元/件。" },
+        "Capacity": { "type": "number", "minimum": 0, "description": "对应当前 tick 的产能（件/tick）。" },
+        "Inventory": { "type": "number", "minimum": 0, "description": "单位：件。" },
+        "DeliveryRate": { "$ref": "#/$defs/Normalized", "description": "已结算的实际交付率。" },
+        "DeliveryEff": { "$ref": "#/$defs/Normalized", "description": "耦合计算得到的交付效率；不是额外的营收折减项。" },
+        "ProductStrength": { "$ref": "#/$defs/Normalized" },
+        "Sentiment": { "$ref": "#/$defs/Normalized" }
+      },
+      "patternProperties": { "^budget\\.[A-Za-z][A-Za-z0-9_-]{0,63}$": { "$ref": "#/$defs/Money", "description": "该部门已分配但未使用的预算余额。" } }
+    },
+    "OrgState": {
+      "type": "object",
+      "description": "技术债仅使用 org.TechDebt；业务耦合和危机判断读同一值。键中的部门、关系、派系等 ID 均来自锁定剧本；无业务层或大小写别名。",
+      "propertyNames": { "$ref": "#/$defs/OrgKey" },
+      "additionalProperties": { "$ref": "#/$defs/Normalized" }
+    },
+    "StateVariableDefinition": {
+      "description": "初值和换算由剧本版本冻结；键唯一且必须属于指定层。摩擦键使用一对不同部门的稳定排序作为唯一协作对。",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["layer", "key", "initial"],
+          "properties": {
+            "layer": { "const": "business" },
+            "key": { "$ref": "#/$defs/BusinessKey" },
+            "initial": { "type": "number", "minimum": 0, "description": "须满足 BusinessState 对应字段的单位和范围。" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["layer", "key", "initial", "pointsToState"],
+          "properties": {
+            "layer": { "const": "org" },
+            "key": { "$ref": "#/$defs/OrgKey" },
+            "initial": { "$ref": "#/$defs/Normalized" },
+            "pointsToState": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          },
+          "if": { "properties": { "key": { "pattern": "^trust\\." } }, "required": ["key"] },
+          "then": { "properties": { "pointsToState": { "const": 0.10 } } }
+        }
+      ]
+    },
+    "BudgetEffect": {
+      "description": "transfer 只转拨：来源减、去向加，BudgetPool 不变。spend 花费：BudgetPool 减；指定部门时同时减该部门余额。null 表示未分配余额（BudgetPool 减部门余额之和）。转拨两端必须不同，且涉及的部门须存在。整笔决策按确定顺序在临时副本中验算所有预算操作；任何一步余额不足或违反总量约束，全部拒绝，不提交任何状态、计分、回执或触发副作用。",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "fromDepartment", "toDepartment", "amount"],
+          "properties": {
+            "kind": { "const": "transfer" },
+            "fromDepartment": { "anyOf": [{ "$ref": "#/$defs/Key" }, { "type": "null" }] },
+            "toDepartment": { "anyOf": [{ "$ref": "#/$defs/Key" }, { "type": "null" }] },
+            "amount": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "fromDepartment", "amount"],
+          "properties": {
+            "kind": { "const": "spend" },
+            "fromDepartment": { "anyOf": [{ "$ref": "#/$defs/Key" }, { "type": "null" }] },
+            "amount": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ]
+    },
+    "ClockConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quarters", "tickUnit", "ticksPerQuarter", "tickSeconds"],
+      "description": "服务端有效对局时间轴起点为 0。tickUnit 是仿真周/月；tickSeconds 是每 tick 占用的有效对局秒数。总时长乘积换算为毫秒后须为安全整数。按秒投递不推进 tick，不额外确认营收。",
+      "properties": {
+        "quarters": { "type": "integer", "minimum": 1 },
+        "tickUnit": { "enum": ["week", "month"] },
+        "ticksPerQuarter": { "type": "integer", "minimum": 1 },
+        "tickSeconds": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "RunClock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quarter", "tick", "elapsedMs", "nextTickAtMs", "quarterEndsAtMs"],
+      "description": "quarter 从 1 起；tick 为全局已结算 tick 数，开局为 0。计时使用服务端有效对局毫秒；倒计时只展示，不推进引擎。终局保留第 N 季和最终 tick；下一 tick 与当前季截止置 null。",
+      "properties": {
+        "quarter": { "type": "integer", "minimum": 1 },
+        "tick": { "type": "integer", "minimum": 0 },
+        "elapsedMs": { "$ref": "#/$defs/ActiveMs" },
+        "nextTickAtMs": { "anyOf": [{ "$ref": "#/$defs/ActiveMs" }, { "type": "null" }] },
+        "quarterEndsAtMs": { "anyOf": [{ "$ref": "#/$defs/ActiveMs" }, { "type": "null" }] }
+      }
+    },
+    "Seed": {
+      "type": "string",
+      "pattern": "^(?:0|-?[1-9][0-9]{0,18})$",
+      "description": "有符号 64 位整数的规范十进制字符串，服务端另验 bigint 上下界；JSON 不得用 number 传递种子。"
+    },
+    "ReplayContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versionId", "rulesVersion", "roleKey", "initialState", "seed"],
+      "description": "versionId 固定剧本配置、模板、键表、时钟、换算与所有参数；rulesVersion 固定演化、排序、数值舍入和随机派生算法。随机子流 market / eventSampling / crisis 彼此隔离。回放还需要完整的有序输入流（含有效对局时点与计分时延）；比较业务序列、状态与分数，不比较物理 ID 或写入时间。",
+      "properties": {
+        "versionId": { "$ref": "#/$defs/Id" },
+        "rulesVersion": { "$ref": "#/$defs/Id" },
+        "roleKey": { "$ref": "#/$defs/Key" },
+        "initialState": { "$ref": "#/$defs/State" },
+        "seed": { "$ref": "#/$defs/Seed" }
+      }
+    }
+  }
+}

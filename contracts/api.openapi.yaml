@@ -1,0 +1,376 @@
+openapi: 3.1.0
+info:
+  title: 商业决策沙盘 · WP0 运行契约
+  version: 1.0.0
+  description: >-
+    冻结模块、剧本运行配置与对局的读取、作答、计分边界。
+    不定义 S0.1 健康检查、身份端点或作者编辑器全量 CRUD。
+    驱动时钟、投递、作答和计分的时间均由服务端确定。
+servers:
+  - url: /api
+security:
+  - SessionCookie: []
+paths:
+  /modules:
+    get:
+      operationId: listModules
+      summary: 列出模块；FIN 只返回锁定的预留接口
+      responses:
+        '200':
+          description: 模块清单
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './module.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /scripts:
+    post:
+      operationId: createScript
+      summary: 创建带赛前运行配置的剧本草稿
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, config]
+              properties:
+                name: { type: string, minLength: 1 }
+                config:
+                  $ref: './module.schema.json#/$defs/ScenarioConfig'
+      responses:
+        '201':
+          description: 草稿剧本标识
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptRef'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /scripts/{scriptId}/publish:
+    parameters:
+      - name: scriptId
+        in: path
+        required: true
+        schema:
+          $ref: './state.schema.json#/$defs/Id'
+    post:
+      operationId: publishScript
+      summary: 校验并冻结剧本配置与事件定义
+      description: >-
+        发布验证组织变量和预算单位、选项/触发引用、可答窗口、角色可见性、依赖与最低覆盖、计分档和目标。
+        versionId 指向不可变快照，包含配置、模板、键表和初值；修改草稿不得影响已发布对局和回放。
+      responses:
+        '201':
+          description: 冻结版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedVersion'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /runs:
+    post:
+      operationId: startRun
+      summary: 以已发布版本和所选角色开局
+      description: 冻结重放上下文；种子为十进制字符串。不由浏览器推进 tick 或指定已接受时点。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [versionId, roleKey]
+              properties:
+                versionId:
+                  $ref: './state.schema.json#/$defs/Id'
+                roleKey:
+                  $ref: './state.schema.json#/$defs/Key'
+      responses:
+        '201':
+          description: 初始对局与服务端时钟
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRun
+      summary: 读取已提交状态；轮询不推进仿真
+      responses:
+        '200':
+          description: 当前状态与逻辑时钟
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /runs/{runId}/inbox:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRunInbox
+      summary: 获取角色可见的已投递实例
+      description: >-
+        以 deliverySeq 递增返回；作答只使用 delivery_id。
+        服务端投递时刻不因客户端轮询、打开或刷新而变化。
+        不返回评分键、效果表达式或未投递模板。
+      responses:
+        '200':
+          description: 已投递实例
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: './event.schema.json#/$defs/Delivery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /runs/{runId}/decisions:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: submitDecision
+      summary: 对一条投递实例作答
+      description: >-
+        仅接受服务端已投递、在有效作答窗内、属于当前对局和角色的实例。
+        校验选择及余额后，一次原子提交更新状态、锁定作答、记分输入与触发任务。
+        幂等重试先查已提交回执；同一有效请求返回原回执，即使实例之后过期或对局结束。
+        客户端 latencyMs 仅遥测；不会覆盖服务端的有效计时。
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            作用域为 runId。成功提交后，键绑定规范化的 delivery_id、interaction 与选项/参数；多选按集合比较，忽略 latencyMs。
+            同键不同有效负载返回 409；同实例使用新键重复作答也返回 409，不重复应用效果。
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './event.schema.json#/$defs/DecisionInput'
+            examples:
+              single:
+                value: { delivery_id: dl_1, interaction: single, optionId: approve, latencyMs: 45000 }
+              multi:
+                value: { delivery_id: dl_2, interaction: multi, optionIds: [review, consult] }
+              slider:
+                value: { delivery_id: dl_3, interaction: slider, optionId: adjust, sliderValue: 100 }
+              composite:
+                value: { delivery_id: dl_4, interaction: composite, optionId: split, sliderValues: { ops: 60, rnd: 40 } }
+      responses:
+        '200':
+          description: 已提交的作答或同一幂等回执
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionReceipt'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 已作答、已超时、对局结束、余额不足或幂等键冲突；不重复应用作答效果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /runs/{runId}/report:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRunReport
+      summary: 读取三通道报告（M6 展示状态结果分并验收 AC-08）
+      description: >-
+        M3 累积状态结果及财季观测；从 M6 起，已具备全部有效分量的终局报告展示完整三通道分数。
+        未结束、未接入或证据不足时保留 null 并显式标注，不以零伪造完整总分。
+      responses:
+        '200':
+          description: 计分报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: token
+      description: httpOnly 会话 cookie
+  parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        $ref: './state.schema.json#/$defs/Id'
+  responses:
+    InvalidRequest:
+      description: 请求结构或字段关系不符合契约
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未认证
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在或当前调用者不可见
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: { type: string, minLength: 1 }
+            message: { type: string, minLength: 1 }
+    ScriptRef:
+      type: object
+      additionalProperties: false
+      required: [scriptId]
+      properties:
+        scriptId:
+          $ref: './state.schema.json#/$defs/Id'
+    PublishedVersion:
+      type: object
+      additionalProperties: false
+      required: [scriptId, versionId]
+      properties:
+        scriptId:
+          $ref: './state.schema.json#/$defs/Id'
+        versionId:
+          $ref: './state.schema.json#/$defs/Id'
+    RunView:
+      type: object
+      additionalProperties: false
+      required: [runId, versionId, roleKey, status, clockConfig, clock, state]
+      properties:
+        runId:
+          $ref: './state.schema.json#/$defs/Id'
+        versionId:
+          $ref: './state.schema.json#/$defs/Id'
+        roleKey:
+          $ref: './state.schema.json#/$defs/Key'
+        status: { enum: [active, finished] }
+        clockConfig:
+          $ref: './state.schema.json#/$defs/ClockConfig'
+        clock:
+          $ref: './state.schema.json#/$defs/RunClock'
+        state:
+          $ref: './state.schema.json'
+    DecisionReceipt:
+      type: object
+      additionalProperties: false
+      required: [delivery_id, inputSeq, acceptedAtMs, scoredLatencyMs, keyScore, timeScore, newState]
+      properties:
+        delivery_id:
+          $ref: './state.schema.json#/$defs/Id'
+        inputSeq: { type: integer, minimum: 1 }
+        acceptedAtMs:
+          $ref: './state.schema.json#/$defs/ActiveMs'
+        scoredLatencyMs:
+          $ref: './state.schema.json#/$defs/ActiveMs'
+        keyScore:
+          $ref: '#/components/schemas/NullableChannelScore'
+        timeScore:
+          $ref: './state.schema.json#/$defs/Normalized'
+        newState:
+          $ref: './state.schema.json'
+    NullableChannelScore:
+      anyOf:
+        - $ref: './state.schema.json#/$defs/Normalized'
+        - type: 'null'
+    NullableTotal:
+      type: [number, 'null']
+      minimum: 0
+      maximum: 100
+    ModuleScore:
+      type: object
+      additionalProperties: false
+      required: [module, normalizedWeight, keyScore, stateScore, timeScore, total]
+      properties:
+        module:
+          $ref: './event.schema.json#/$defs/ActiveModule'
+        normalizedWeight:
+          $ref: './state.schema.json#/$defs/Normalized'
+        keyScore:
+          $ref: '#/components/schemas/NullableChannelScore'
+        stateScore:
+          $ref: '#/components/schemas/NullableChannelScore'
+        timeScore:
+          $ref: '#/components/schemas/NullableChannelScore'
+        total:
+          $ref: '#/components/schemas/NullableTotal'
+    RunReport:
+      type: object
+      additionalProperties: false
+      required: [runId, status, total, modules]
+      properties:
+        runId:
+          $ref: './state.schema.json#/$defs/Id'
+        status: { enum: [provisional, final] }
+        total:
+          $ref: '#/components/schemas/NullableTotal'
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleScore'
+      if:
+        properties:
+          status: { const: final }
+      then:
+        properties:
+          total: { type: number }
+      else:
+        properties:
+          total: { type: 'null' }
