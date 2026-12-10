@@ -65,3 +65,6 @@ TEST_DATABASE_URL=postgresql://inbox:devpass@localhost:5433/inbox_dev pnpm test
 | 管理端 | `/admin` | 租户 / 用户 / 内容管理（后续） |
 
 单体部署不变：一个 Express 进程同时提供 API 与前端页面，不拆前端服务。
+## 待办（挂起，不丢）
+
+- ~~S1.1 D5 窄屏 ☰ 复核~~：已在 800px 视口截图验证通过（<1024px 左栏收起、☰ 出现），无需补做。

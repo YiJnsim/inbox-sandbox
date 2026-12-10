@@ -107,6 +107,28 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.queryByRole("heading", { name: "Q3 投流预算追加申请" })).not.toBeInTheDocument();
   });
 
+  it("S1.2 选项单选互斥，切换邮件后各自记住", () => {
+    render(<InboxPage />);
+
+    const approve = screen.getByRole("radio", { name: /批准追加 200 万/ });
+    const reject = screen.getByRole("radio", { name: /驳回，保住研发预算/ });
+    expect(approve).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(approve);
+    expect(approve).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(reject);
+    expect(reject).toHaveAttribute("aria-checked", "true");
+    expect(approve).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByText("核心供应商交期推迟两周"));
+    fireEvent.click(screen.getByRole("radio", { name: /启用备用供应商/ }));
+
+    fireEvent.click(screen.getByText("Q3 投流预算追加申请"));
+    expect(screen.getByRole("radio", { name: /驳回，保住研发预算/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/已选择：驳回，保住研发预算/)).toBeInTheDocument();
+  });
+
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
     useAuthStore.setState({ status: "authed", user: authedUser });
 
