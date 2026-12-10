@@ -55,8 +55,11 @@ model Run {
   roleKey      String    @map("role_key")
   seed         String
   rulesVersion String    @default("rules-v1") @map("rules_version")
-  status       String    @default("active")
-  inputSeq     Int       @default(0) @map("input_seq")
+  status         String    @default("active")
+  inputSeq       Int       @default(0) @map("input_seq")
+  currentQuarter Int       @default(1) @map("current_quarter")
+  currentTick    Int       @default(0) @map("current_tick")
+  eventSeq       Int       @default(0) @map("event_seq")
   startedAt    DateTime  @default(now()) @map("started_at")
   finishedAt   DateTime? @map("finished_at")
 
@@ -66,6 +69,7 @@ model Run {
   snapshots      StateSnapshot[]
   deliveries     Delivery[]
   decisions      Decision[]
+  events         RunEvent[]
   idempotencyKeys IdempotencyKey[]
 
   @@map("run")
@@ -168,4 +172,19 @@ model StateSnapshot {
 
   @@unique([runId, inputSeq])
   @@map("state_snapshot")
+}
+model RunEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId     String   @map("run_id") @db.Uuid
+  seq       Int
+  kind      String
+  tick      Int
+  quarter   Int
+  payload   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, seq])
+  @@map("run_event")
 }

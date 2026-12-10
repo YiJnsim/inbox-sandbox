@@ -6,6 +6,8 @@ import { z } from "zod";
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
+import { advanceRun } from "./advance";
+import { computeClock, type ClockSnapshot } from "./clock";
 import { applyEffects, BudgetInsufficientError, EffectsInvalidError, type Effects } from "./effects";
 import { normalizeKeyScore, rawKeyScore, timeScoreFor } from "./scoring";
 import { parseStateOrThrow } from "./state-schema";
@@ -79,21 +81,21 @@ function generateSeed(): string {
 
 function toRunView(
   run: { id: string; versionId: string; roleKey: string; status: string; state: { state: Prisma.JsonValue } | null },
-  config: VersionConfig
+  config: VersionConfig,
+  clock: ClockSnapshot
 ) {
-  const { clock } = config;
   return {
     runId: run.id,
     versionId: run.versionId,
     roleKey: run.roleKey,
     status: run.status,
-    clockConfig: clock,
+    clockConfig: config.clock,
     clock: {
-      quarter: 1,
-      tick: 0,
-      elapsedMs: 0,
-      nextTickAtMs: clock.tickSeconds * 1000,
-      quarterEndsAtMs: clock.ticksPerQuarter * clock.tickSeconds * 1000
+      quarter: clock.quarter,
+      tick: clock.tick,
+      elapsedMs: clock.elapsedMs,
+      nextTickAtMs: clock.nextTickAtMs,
+      quarterEndsAtMs: clock.quarterEndsAtMs
     },
     state: parseStateOrThrow(run.state?.state)
   };
@@ -123,10 +125,6 @@ function toDeliveryView(delivery: {
     selection: delivery.eventDef.selection,
     options: options.map((option) => ({ id: option.id, label: option.label, interaction: option.interaction }))
   };
-}
-
-function activeMs(startedAt: Date): number {
-  return Math.max(0, Date.now() - startedAt.getTime());
 }
 
 export function runsRouter(): Router {
@@ -187,7 +185,7 @@ export function runsRouter(): Router {
         });
       }
 
-      res.status(201).json(toRunView(run, config));
+      res.status(201).json(toRunView(run, config, computeClock(run.startedAt, config.clock)));
     })
   );
 
@@ -199,6 +197,12 @@ export function runsRouter(): Router {
       if (!run) {
         res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
         return;
+      }
+
+      const version = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
+      const versionConfig = version?.config as unknown as VersionConfig | undefined;
+      if (versionConfig?.clock) {
+        await advanceRun(prisma, run, versionConfig.clock);
       }
 
       const deliveries = await prisma.delivery.findMany({
@@ -237,6 +241,17 @@ export function runsRouter(): Router {
         return;
       }
 
+      const versionRow = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
+      const versionConfig = versionRow?.config as unknown as VersionConfig | undefined;
+      const advanced = versionConfig?.clock ? await advanceRun(prisma, run, versionConfig.clock) : null;
+      if (advanced?.run.status === "finished") {
+        res.status(409).json({ error: { code: "RUN_FINISHED", message: "对局已结束，不能再作答" } });
+        return;
+      }
+      const activeElapsedMs = advanced
+        ? advanced.clock.elapsedMs
+        : Math.max(0, Date.now() - run.startedAt.getTime());
+
       const payloadHash = crypto
         .createHash("sha256")
         .update(JSON.stringify({ delivery_id: parsed.data.delivery_id, interaction: parsed.data.interaction, optionId: parsed.data.optionId }))
@@ -268,7 +283,7 @@ export function runsRouter(): Router {
         return;
       }
 
-      const acceptedAtMs = activeMs(run.startedAt);
+      const acceptedAtMs = activeElapsedMs;
       if (acceptedAtMs >= delivery.deadlineAtMs) {
         await prisma.delivery.update({ where: { id: delivery.id }, data: { status: "expired" } });
         res.status(409).json({ error: { code: "EXPIRED", message: "该决策已超过作答时限" } });
@@ -285,8 +300,6 @@ export function runsRouter(): Router {
       const rawScores = options.map((item) => rawKeyScore(item.scoreKey));
       const raw = rawKeyScore(option.scoreKey);
       const keyScore = normalizeKeyScore(raw, rawScores);
-      const versionRow = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
-      const versionConfig = versionRow?.config as unknown as VersionConfig | undefined;
       const bands = versionConfig?.timeBands ?? DEMO_TIME_BANDS;
       const pointsToState = versionConfig?.orgPointsToState;
       const scoredLatencyMs = Math.max(0, acceptedAtMs - delivery.deliveredAtMs);
@@ -438,7 +451,9 @@ export function runsRouter(): Router {
         return;
       }
 
-      res.status(200).json(toRunView(run, run.version.config as unknown as VersionConfig));
+      const versionConfig = run.version.config as unknown as VersionConfig;
+      const advanced = await advanceRun(prisma, run, versionConfig.clock);
+      res.status(200).json(toRunView({ ...run, status: advanced.run.status }, versionConfig, advanced.clock));
     })
   );
 

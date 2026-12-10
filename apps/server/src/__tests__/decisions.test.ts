@@ -211,7 +211,8 @@ describeDb("S2.2 作答与键表计分（契约 DecisionReceipt）", () => {
   it("超时：超过作答时限返回 409 EXPIRED", async () => {
     const runId = await startRun();
     const item = (await inbox(runId)).body.items[0];
-    await prisma.delivery.update({ where: { id: item.delivery_id }, data: { deadlineAtMs: 1 } });
+    await prisma.run.update({ where: { id: runId }, data: { startedAt: new Date(Date.now() - 5_000) } });
+    await prisma.delivery.update({ where: { id: item.delivery_id }, data: { deadlineAtMs: 1_000 } });
 
     const res = await request(app)
       .post(`/api/runs/${runId}/decisions`)

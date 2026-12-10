@@ -378,6 +378,49 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByText(/provisional/)).toBeInTheDocument();
   });
 
+  it("S3.3 对局页显示实时倒计时与 tick", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: {
+        ...runFixture,
+        clock: { quarter: 1, tick: 2, elapsedMs: 10000, nextTickAtMs: 15000, quarterEndsAtMs: 30000 }
+      }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1"]}>
+        <Routes>
+          <Route path="/play/runs/:runId" element={<RunPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("0:20")).toBeInTheDocument();
+    expect(screen.getByText("tick")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+  });
+
+  it("S3.3 对局结束时显示结束态，倒计时停止", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: {
+        ...runFixture,
+        status: "finished",
+        clock: { quarter: 4, tick: 24, elapsedMs: 120000, nextTickAtMs: null, quarterEndsAtMs: null }
+      }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1"]}>
+        <Routes>
+          <Route path="/play/runs/:runId" element={<RunPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("对局结束")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText(/本局已走完全部财季/)).toBeInTheDocument();
+  });
+
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
     useAuthStore.setState({ status: "authed", user: authedUser });
 

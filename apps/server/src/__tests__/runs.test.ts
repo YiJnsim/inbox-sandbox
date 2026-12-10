@@ -89,13 +89,10 @@ describeDb("S2.1 开局：POST /api/runs（契约 RunView）", () => {
     expect(res.body.roleKey).toBe("CEO");
     expect(res.body.status).toBe("active");
     expect(res.body.clockConfig).toEqual(config.clock);
-    expect(res.body.clock).toEqual({
-      quarter: 1,
-      tick: 0,
-      elapsedMs: 0,
-      nextTickAtMs: config.clock.tickSeconds * 1000,
-      quarterEndsAtMs: config.clock.ticksPerQuarter * config.clock.tickSeconds * 1000
-    });
+    expect(res.body.clock.quarter).toBe(1);
+    expect(res.body.clock.tick).toBe(0);
+    expect(res.body.clock.nextTickAtMs).toBe(config.clock.tickSeconds * 1000);
+    expect(res.body.clock.quarterEndsAtMs).toBe(config.clock.ticksPerQuarter * config.clock.tickSeconds * 1000);
     expect(res.body.state).toEqual(config.initialState);
 
     const orgValues = Object.values(res.body.state.org as Record<string, number>);
@@ -124,7 +121,9 @@ describeDb("S2.1 开局：POST /api/runs（契约 RunView）", () => {
     const created = await request(app).post("/api/runs").set("Cookie", cookieA).send({ versionId: demoId, roleKey: "COO" });
     const read = await request(app).get(`/api/runs/${created.body.runId}`).set("Cookie", cookieA);
     expect(read.status).toBe(200);
-    expect(read.body).toEqual(created.body);
+    expect(read.body.runId).toBe(created.body.runId);
+    expect(read.body.state).toEqual(created.body.state);
+    expect(read.body.roleKey).toBe(created.body.roleKey);
 
     const other = await request(app).get(`/api/runs/${created.body.runId}`).set("Cookie", cookieB);
     expect(other.status).toBe(404);

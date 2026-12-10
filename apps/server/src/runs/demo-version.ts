@@ -76,7 +76,7 @@ export const DEMO_VERSION_CONFIG = {
   // 组织内容点 → 状态值的换算系数（demo 统一 0.1；信任按契约固定 0.10，S7.2 由 SME 校准其余变量）
   orgPointsToState: { default: 0.1 } as Record<string, number>,
   channelWeights: { key: 2, state: 2, time: 1 },
-  clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 13, tickSeconds: 60 },
+  clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 6, tickSeconds: 5 },
   timeBands: DEMO_TIME_BANDS,
   initialState: {
     business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },

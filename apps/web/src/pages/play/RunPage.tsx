@@ -20,17 +20,31 @@ export default function RunPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let busy = false;
+    let timer: number | undefined;
+
     async function load() {
+      if (busy) return;
+      busy = true;
       try {
         const res = await api.get<RunView>(`/runs/${runId}`);
-        if (!cancelled) setRun(res.data);
+        if (!cancelled) {
+          setRun(res.data);
+          setError(null);
+        }
       } catch (err) {
         if (!cancelled) setError(errorMessage(err));
+      } finally {
+        busy = false;
       }
     }
+
     void load();
+    timer = window.setInterval(load, 1000);
+
     return () => {
       cancelled = true;
+      if (timer !== undefined) window.clearInterval(timer);
     };
   }, [runId]);
 
@@ -49,13 +63,15 @@ export default function RunPage() {
     return <div className="flex h-full items-center justify-center text-sm text-slate-500">正在加载对局…</div>;
   }
 
-  const remaining = run.clock.quarterEndsAtMs === null ? null : run.clock.quarterEndsAtMs - run.clock.elapsedMs;
+  const finished = run.status === "finished";
+  const remaining =
+    finished || run.clock.quarterEndsAtMs === null ? null : Math.max(0, run.clock.quarterEndsAtMs - run.clock.elapsedMs);
   const role = ROLES.find((item) => item.key === run.roleKey);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
       <header className="rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
-        <p className="text-xs uppercase tracking-[0.3em] text-sky-400">对局进行中</p>
+        <p className="text-xs uppercase tracking-[0.3em] text-sky-400">{finished ? "对局结束" : "对局进行中"}</p>
         <h1 className="mt-2 text-2xl font-semibold">{role ? role.name : run.roleKey}</h1>
         <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-slate-400">
           <span>
@@ -65,13 +81,18 @@ export default function RunPage() {
             tick <span className="text-slate-100">{run.clock.tick}</span>
           </span>
           <span>
-            本季剩余 <span className="text-slate-100 tabular-nums">{formatRemaining(remaining)}</span>
+            本季剩余{" "}
+            <span className="text-slate-100 tabular-nums">{finished ? "—" : formatRemaining(remaining)}</span>
           </span>
           <span>
             剧本 <span className="text-slate-100">{run.versionId}</span>
           </span>
         </div>
-        <p className="mt-3 text-xs text-slate-500">状态会随决策变化并落库；时钟推进（S3.3）与事件自动投递（S3.6）尚未接入。</p>
+        <p className="mt-3 text-xs text-slate-500">
+          {finished
+            ? "本局已走完全部财季，未作答的邮件已过期；事件自动投递（S3.6）尚未接入。"
+            : "时钟由服务端推导，每秒刷新；状态会随决策变化并落库。"}
+        </p>
       </header>
 
       <StatePanel state={run.state} />
