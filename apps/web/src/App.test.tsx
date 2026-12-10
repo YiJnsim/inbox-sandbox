@@ -150,6 +150,29 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("S1.4 决策助手内滑块与多选可用，关闭后重置", () => {
+    render(<InboxPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "打开决策助手" }));
+
+    const slider = screen.getByRole("slider", { name: "追加预算额度" });
+    expect((slider as HTMLInputElement).value).toBe("100");
+
+    fireEvent.change(slider, { target: { value: "160" } });
+    expect(screen.getByText("160万")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /加对赌目标/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /分两期投放/ }));
+    expect(screen.getByText(/附加 加对赌目标、分两期投放/)).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "打开决策助手" }));
+    expect((screen.getByRole("slider", { name: "追加预算额度" }) as HTMLInputElement).value).toBe("100");
+    expect(screen.getByRole("checkbox", { name: /加对赌目标/ })).not.toBeChecked();
+  });
+
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
     useAuthStore.setState({ status: "authed", user: authedUser });
 

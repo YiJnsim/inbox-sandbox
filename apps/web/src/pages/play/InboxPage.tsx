@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import DecisionAssistant from "../../components/DecisionAssistant";
 import Modal from "../../components/Modal";
 import { mockEmails } from "../../data/mockInbox";
 
@@ -54,6 +55,7 @@ export default function InboxPage() {
         {selected ? (
           <article className="mx-auto max-w-3xl px-8 py-8">
             <p className="text-xs uppercase tracking-[0.25em] text-slate-500">{selected.time}</p>
+
             <div className="mt-3 flex items-start justify-between gap-4">
               <h2 className="text-2xl font-semibold">{selected.subject}</h2>
               <button
@@ -64,6 +66,7 @@ export default function InboxPage() {
                 打开决策助手
               </button>
             </div>
+
             <div className="mt-4 flex items-center gap-3 border-b border-slate-800 pb-4">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-800 text-sm">
                 {selected.from.slice(0, 1)}
@@ -119,12 +122,12 @@ export default function InboxPage() {
                 })}
               </div>
               <p className="mt-3 text-xs text-slate-500" aria-live="polite">
-                {selectedOption ? `已选择：${selectedOption.label}。提交与计分将在 S2 接入。` : "尚未选择。本步骤只做单选交互，不提交、不计分。"}
+                {selectedOption ? `已选择：${selectedOption.label}。提交与计分将在 M2 接入。` : "尚未选择。本步骤只做单选交互，不提交、不计分。"}
               </p>
             </section>
 
             <p className="mt-10 rounded-lg border border-dashed border-slate-800 px-4 py-3 text-xs text-slate-600">
-              这是 S1.2 的演示邮件。作答选项、计分与真实数据将在后续步骤接入。
+              这是 M1 的演示邮件。真实事件、计分与仿真将在后续里程碑接入。
             </p>
           </article>
         ) : (
@@ -148,33 +151,7 @@ export default function InboxPage() {
           </div>
         }
       >
-        {selected ? (
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">当前邮件</p>
-              <p className="mt-1 text-slate-200">{selected.subject}</p>
-              <p className="text-xs text-slate-500">
-                {selected.from} · {selected.role}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">待决策选项</p>
-              <ul className="mt-2 space-y-2">
-                {selected.options.map((option) => (
-                  <li key={option.id} className="rounded-lg border border-slate-800 px-3 py-2">
-                    <span className="text-slate-200">{option.label}</span>
-                    {option.hint ? <span className="mt-0.5 block text-xs text-slate-500">{option.hint}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <p className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-xs text-slate-500">
-              S1.3 演示：弹窗只做展示与开关，不提交、不计分。后续这里会承载“选项 + 滑块”的复合决策。
-            </p>
-          </div>
-        ) : null}
+        {selected ? <DecisionAssistant email={selected} /> : null}
       </Modal>
     </div>
   );

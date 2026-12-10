@@ -89,7 +89,7 @@ export default function Modal({ open, onClose, title, children, footer }: ModalP
         aria-modal="true"
         aria-labelledby="modal-title"
         tabIndex={-1}
-        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl outline-none"
+        className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl outline-none"
       >
         <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
           <h2 id="modal-title" className="text-base font-semibold text-slate-100">
@@ -105,7 +105,7 @@ export default function Modal({ open, onClose, title, children, footer }: ModalP
           </button>
         </header>
 
-        <div className="px-6 py-5 text-sm leading-6 text-slate-300">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-300">{children}</div>
 
         {footer ? <footer className="border-t border-slate-800 px-6 py-4">{footer}</footer> : null}
       </div>
