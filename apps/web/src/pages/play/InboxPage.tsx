@@ -1,10 +1,12 @@
 import { useState } from "react";
 
+import Modal from "../../components/Modal";
 import { mockEmails } from "../../data/mockInbox";
 
 export default function InboxPage() {
   const [selectedId, setSelectedId] = useState(mockEmails[0]?.id ?? "");
   const [selections, setSelections] = useState<Record<string, string>>({});
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const selected = mockEmails.find((email) => email.id === selectedId) ?? mockEmails[0];
   const selectedOptionId = selected ? selections[selected.id] : undefined;
@@ -52,7 +54,16 @@ export default function InboxPage() {
         {selected ? (
           <article className="mx-auto max-w-3xl px-8 py-8">
             <p className="text-xs uppercase tracking-[0.25em] text-slate-500">{selected.time}</p>
-            <h2 className="mt-3 text-2xl font-semibold">{selected.subject}</h2>
+            <div className="mt-3 flex items-start justify-between gap-4">
+              <h2 className="text-2xl font-semibold">{selected.subject}</h2>
+              <button
+                type="button"
+                onClick={() => setAssistantOpen(true)}
+                className="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:border-sky-500 hover:text-sky-300"
+              >
+                打开决策助手
+              </button>
+            </div>
             <div className="mt-4 flex items-center gap-3 border-b border-slate-800 pb-4">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-800 text-sm">
                 {selected.from.slice(0, 1)}
@@ -120,6 +131,51 @@ export default function InboxPage() {
           <div className="flex h-full items-center justify-center text-sm text-slate-500">暂无邮件</div>
         )}
       </section>
+
+      <Modal
+        open={assistantOpen && Boolean(selected)}
+        onClose={() => setAssistantOpen(false)}
+        title="决策助手"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setAssistantOpen(false)}
+              className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-400"
+            >
+              关闭
+            </button>
+          </div>
+        }
+      >
+        {selected ? (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">当前邮件</p>
+              <p className="mt-1 text-slate-200">{selected.subject}</p>
+              <p className="text-xs text-slate-500">
+                {selected.from} · {selected.role}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">待决策选项</p>
+              <ul className="mt-2 space-y-2">
+                {selected.options.map((option) => (
+                  <li key={option.id} className="rounded-lg border border-slate-800 px-3 py-2">
+                    <span className="text-slate-200">{option.label}</span>
+                    {option.hint ? <span className="mt-0.5 block text-xs text-slate-500">{option.hint}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-xs text-slate-500">
+              S1.3 演示：弹窗只做展示与开关，不提交、不计分。后续这里会承载“选项 + 滑块”的复合决策。
+            </p>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

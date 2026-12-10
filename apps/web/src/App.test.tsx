@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -99,7 +99,7 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByLabelText("邮件列表")).toBeInTheDocument();
     expect(screen.getByLabelText("邮件正文")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Q3 投流预算追加申请" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(within(screen.getByLabelText("邮件列表")).getAllByRole("button")).toHaveLength(3);
 
     fireEvent.click(screen.getByText("核心供应商交期推迟两周"));
 
@@ -127,6 +127,27 @@ describe("S1.1 学生端与收件箱", () => {
     fireEvent.click(screen.getByText("Q3 投流预算追加申请"));
     expect(screen.getByRole("radio", { name: /驳回，保住研发预算/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/已选择：驳回，保住研发预算/)).toBeInTheDocument();
+  });
+
+  it("S1.3 弹窗：打开、ESC 关闭、遮罩关闭、焦点回归", () => {
+    render(<InboxPage />);
+
+    const trigger = screen.getByRole("button", { name: "打开决策助手" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("heading", { name: "决策助手" })).toBeInTheDocument();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("modal-overlay"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
