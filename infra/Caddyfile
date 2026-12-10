@@ -1,0 +1,6 @@
+# 无域名阶段：SITE_ADDRESS=:80，纯 HTTP 用 IP 访问
+# 域名解析后：SITE_ADDRESS=yijnsim.com，Caddy 自动申请 HTTPS，零改代码
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy app:3000
+}

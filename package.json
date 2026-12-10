@@ -1,0 +1,15 @@
+{
+  "name": "inbox-sandbox",
+  "private": true,
+  "version": "0.1.0",
+  "description": "收件箱式商业决策沙盘（Inbox Sandbox）",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}

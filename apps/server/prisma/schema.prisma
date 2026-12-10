@@ -1,0 +1,10 @@
+// S0.1：只验证数据库可连通，不建任何业务表。
+// 业务表从 S0.2（tenant / app_user）开始。
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
