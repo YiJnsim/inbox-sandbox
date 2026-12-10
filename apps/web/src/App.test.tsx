@@ -306,6 +306,24 @@ describe("S1.1 学生端与收件箱", () => {
     }
   });
 
+  it("S2.3 决策页有参考计时，并且每秒更新", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: { items: [deliveryFixture] } });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/参考计时/)).toBeInTheDocument();
+    expect(screen.getByText("0:00")).toBeInTheDocument();
+
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    expect(screen.getByText(/0:0[12]/)).toBeInTheDocument();
+  });
+
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
     useAuthStore.setState({ status: "authed", user: authedUser });
 

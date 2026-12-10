@@ -18,6 +18,8 @@ export default function RunInboxPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [openedAt, setOpenedAt] = useState<number>(() => Date.now());
+  const [now, setNow] = useState<number>(() => Date.now());
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +39,21 @@ export default function RunInboxPage() {
 
   const selected = items.find((item) => item.delivery_id === selectedId) ?? items[0];
   const answered = selected?.status === "answered";
+
+  // 参考计时：只在当前决策打开后计时，切换决策或刷新即重置；计分仍以服务端为准。
+  useEffect(() => {
+    setOpenedAt(Date.now());
+    setNow(Date.now());
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (answered) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [answered, selectedId]);
+
+  const elapsedSeconds = Math.max(0, Math.floor((now - openedAt) / 1000));
+  const elapsedLabel = `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, "0")}`;
 
   async function onSubmit() {
     if (!selected || !choice) return;
@@ -118,7 +135,14 @@ export default function RunInboxPage() {
             {selected.type} · {selected.module}
           </p>
           <h2 className="mt-3 text-2xl font-semibold">{String(selected.narrative.subject ?? "未命名决策")}</h2>
-          <p className="mt-2 text-sm text-slate-400">来自 {String(selected.narrative.from)}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
+            <span>来自 {String(selected.narrative.from)}</span>
+            {!answered ? (
+              <span className="text-xs text-slate-500">
+                参考计时 <span className="tabular-nums text-slate-300">{elapsedLabel}</span> · 计分以服务端送达起算
+              </span>
+            ) : null}
+          </div>
 
           <p className="mt-6 whitespace-pre-line text-[15px] leading-7 text-slate-300">{selected.narrative.body}</p>
 
@@ -184,7 +208,8 @@ export default function RunInboxPage() {
                   <dt className="text-slate-500">输入序号</dt>
                   <dd className="text-slate-100 tabular-nums">#{receipt.inputSeq}</dd>
                 </dl>
-                <p className="mt-3 text-xs text-slate-500">键值为占位评分，待 SME 校准；状态效果将在 S3.2 接入。</p>
+                <p className="mt-3 text-xs text-slate-500">计分以服务端送达起算，客户端计时仅供参考。</p>
+                <p className="mt-1 text-xs text-slate-500">键值为占位评分，待 SME 校准；状态效果将在 S3.2 接入。</p>
               </div>
             ) : null}
           </section>
