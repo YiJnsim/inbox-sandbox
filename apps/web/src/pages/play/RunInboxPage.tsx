@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { api, errorMessage } from "../../lib/api";
-import type { DecisionReceipt, Delivery } from "../../types/run";
+import type { DecisionReceipt, Delivery, RunView } from "../../types/run";
 
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -20,6 +20,7 @@ export default function RunInboxPage() {
   const [loading, setLoading] = useState(true);
   const [openedAt, setOpenedAt] = useState<number>(() => Date.now());
   const [now, setNow] = useState<number>(() => Date.now());
+  const [runView, setRunView] = useState<RunView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -37,8 +38,42 @@ export default function RunInboxPage() {
     void load();
   }, [load]);
 
+  // 对局状态轮询：让收件箱也能看到财季、倒计时与结束态
+  useEffect(() => {
+    let cancelled = false;
+    let busy = false;
+
+    async function loadRun() {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await api.get<RunView>(`/runs/${runId}`);
+        if (!cancelled) setRunView(res.data);
+      } catch {
+        // 状态轮询失败不打断作答，下一次再试
+      } finally {
+        busy = false;
+      }
+    }
+
+    void loadRun();
+    const timer = window.setInterval(loadRun, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [runId]);
+
+  const finished = runView?.status === "finished";
+
+  useEffect(() => {
+    if (finished) void load();
+  }, [finished, load]);
+
   const selected = items.find((item) => item.delivery_id === selectedId) ?? items[0];
   const answered = selected?.status === "answered";
+  // runView 未加载前也锁住，避免结束瞬间抢答
+  const locked = answered || finished || !runView;
 
   // 参考计时：只在当前决策打开后计时，切换决策或刷新即重置；计分仍以服务端为准。
   useEffect(() => {
@@ -121,7 +156,9 @@ export default function RunInboxPage() {
                     <span className="shrink-0 text-[11px] text-slate-500">{item.module}</span>
                   </div>
                   <p className="mt-1 truncate text-sm text-slate-300">{String(item.narrative.subject ?? "")}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">{item.status === "answered" ? "已作答" : "待作答"}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {item.status === "answered" ? "已作答" : item.status === "expired" ? "已过期" : "待作答"}
+                  </p>
                 </button>
               </li>
             );
@@ -131,13 +168,35 @@ export default function RunInboxPage() {
 
       <section className="min-w-0 flex-1 overflow-y-auto" aria-label="决策详情">
         <article className="mx-auto max-w-3xl px-8 py-8">
+          {runView ? (
+            <div
+              className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs"
+              aria-label="对局状态"
+            >
+              <span className={finished ? "text-amber-300" : "text-sky-300"}>{finished ? "对局结束" : "对局进行中"}</span>
+              <span className="text-slate-500">
+                第 {runView.clock.quarter} 财季 · tick {runView.clock.tick}
+              </span>
+              <span className="text-slate-500">
+                本季剩余{" "}
+                <span className="tabular-nums text-slate-300">
+                  {finished || runView.clock.quarterEndsAtMs === null
+                    ? "—"
+                    : `${Math.floor(Math.max(0, runView.clock.quarterEndsAtMs - runView.clock.elapsedMs) / 1000 / 60)}:${String(
+                        Math.floor(Math.max(0, runView.clock.quarterEndsAtMs - runView.clock.elapsedMs) / 1000) % 60
+                      ).padStart(2, "0")}`}
+                </span>
+              </span>
+            </div>
+          ) : null}
+
           <p className="text-xs uppercase tracking-[0.25em] text-slate-500">
             {selected.type} · {selected.module}
           </p>
           <h2 className="mt-3 text-2xl font-semibold">{String(selected.narrative.subject ?? "未命名决策")}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
             <span>来自 {String(selected.narrative.from)}</span>
-            {!answered ? (
+            {!answered && !finished ? (
               <span className="text-xs text-slate-500">
                 参考计时 <span className="tabular-nums text-slate-300">{elapsedLabel}</span> · 计分以服务端送达起算
               </span>
@@ -157,12 +216,12 @@ export default function RunInboxPage() {
                     type="button"
                     role="radio"
                     aria-checked={checked}
-                    disabled={answered || pending}
+                    disabled={locked || pending}
                     onClick={() => setChoice(option.id)}
                     className={[
                       "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed",
                       checked ? "border-sky-500 bg-sky-500/10" : "border-slate-800 hover:border-slate-600",
-                      answered ? "opacity-60" : ""
+                      locked ? "opacity-60" : ""
                     ].join(" ")}
                   >
                     <span
@@ -180,7 +239,11 @@ export default function RunInboxPage() {
               })}
             </div>
 
-            {!answered ? (
+            {answered ? (
+              <p className="mt-5 text-sm text-emerald-400">该决策已作答，不可重复提交。</p>
+            ) : !runView ? null : finished ? (
+              <p className="mt-5 text-sm text-amber-300">对局已结束，未作答的邮件已过期。</p>
+            ) : (
               <button
                 type="button"
                 onClick={onSubmit}
@@ -189,8 +252,6 @@ export default function RunInboxPage() {
               >
                 {pending ? "提交中…" : "提交决策"}
               </button>
-            ) : (
-              <p className="mt-5 text-sm text-emerald-400">该决策已作答，不可重复提交。</p>
             )}
 
             {error ? <p className="mt-3 text-sm text-rose-400">{error}</p> : null}

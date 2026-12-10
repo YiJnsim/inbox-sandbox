@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./lib/api", () => ({
   api: {
@@ -90,6 +90,12 @@ const authedUser = {
 beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.setState({ user: null, status: "guest", error: null, pending: false });
+});
+
+afterEach(() => {
+  const get = api.get as unknown as { mockReset: () => void; mockRejectedValue: (error: Error) => void };
+  get.mockReset();
+  get.mockRejectedValue(new Error("not logged in"));
 });
 
 describe("S1.1 学生端与收件箱", () => {
@@ -292,7 +298,9 @@ describe("S1.1 学生端与收件箱", () => {
   });
 
   it("S2.2 对局收件箱：选选项提交，显示契约回执", async () => {
-    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: { items: [deliveryFixture] } });
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/inbox") ? { data: { items: [deliveryFixture] } } : { data: runFixture })
+    );
     (api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: receiptFixture });
 
     render(
@@ -322,9 +330,9 @@ describe("S1.1 学生端与收件箱", () => {
   });
 
   it("S2.2 已作答的决策不可再选", async () => {
-    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
-      data: { items: [{ ...deliveryFixture, status: "answered" }] }
-    });
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/inbox") ? { data: { items: [{ ...deliveryFixture, status: "answered" }] } } : { data: runFixture })
+    );
 
     render(
       <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
@@ -419,6 +427,34 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByText("对局结束")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
     expect(screen.getByText(/本局已走完全部财季/)).toBeInTheDocument();
+  });
+
+  it("S3.3 收件箱显示对局结束并锁定作答", async () => {
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith("/inbox")
+          ? { data: { items: [deliveryFixture] } }
+          : {
+              data: {
+                ...runFixture,
+                status: "finished",
+                clock: { quarter: 4, tick: 24, elapsedMs: 120000, nextTickAtMs: null, quarterEndsAtMs: null }
+              }
+            }
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("对局结束")).toBeInTheDocument();
+    expect(await screen.findByText("对局已结束，未作答的邮件已过期。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /批准追加 200 万/ })).toBeDisabled();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
