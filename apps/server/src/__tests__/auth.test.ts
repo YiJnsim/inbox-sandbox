@@ -48,6 +48,8 @@ describeDb("S0.2 注册 / 登录 / 登出 / me", () => {
     expect(res.body.user.email).toBe(email);
     expect(res.body.user.name).toBe("张三");
     expect(res.body.user.passwordHash).toBeUndefined();
+    expect(res.body.user.organizationName).toBe("默认组织");
+    expect(typeof res.body.user.createdAt).toBe("string");
     expect(cookieOf(res)).toMatch(/^token=/);
     const raw = String(res.headers["set-cookie"]);
     expect(raw).toContain("HttpOnly");
@@ -83,6 +85,7 @@ describeDb("S0.2 注册 / 登录 / 登出 / me", () => {
     const res = await request(app).get("/api/auth/me").set("Cookie", cookieOf(login));
     expect(res.status).toBe(200);
     expect(res.body.user.email).toBe(email);
+    expect(res.body.user.organizationName).toBe("默认组织");
   });
 
   it("未登录访问 /api/auth/me：401", async () => {

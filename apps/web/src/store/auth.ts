@@ -8,6 +8,8 @@ export interface AuthUser {
   name: string | null;
   role: string;
   tenantId: string | null;
+  organizationName: string;
+  createdAt: string;
 }
 
 type Status = "loading" | "guest" | "authed";

@@ -14,6 +14,7 @@ interface UserRow {
   role: string;
   tenantId: string | null;
   createdAt: Date;
+  tenant?: { name: string } | null;
 }
 
 function toPublicUser(user: UserRow) {
@@ -23,6 +24,7 @@ function toPublicUser(user: UserRow) {
     name: user.name,
     role: user.role,
     tenantId: user.tenantId,
+    organizationName: user.tenant?.name ?? "未命名组织",
     createdAt: user.createdAt
   };
 }
@@ -69,7 +71,8 @@ export function authRouter(): Router {
             email,
             passwordHash,
             tenant: { create: { name: "默认组织" } }
-          }
+          },
+          include: { tenant: { select: { name: true } } }
         });
 
         setAuthCookie(res, signAuthToken({ sub: user.id, tenantId: user.tenantId, role: user.role }));
@@ -94,7 +97,10 @@ export function authRouter(): Router {
       }
 
       const { email, password } = parsed.data;
-      const user = await prisma.appUser.findUnique({ where: { email } });
+      const user = await prisma.appUser.findUnique({
+        where: { email },
+        include: { tenant: { select: { name: true } } }
+      });
       const valid = user ? await verifyPassword(password, user.passwordHash) : false;
 
       if (!user || !valid) {
@@ -128,7 +134,10 @@ export function authRouter(): Router {
       }
 
       try {
-        const user = await prisma.appUser.findUnique({ where: { id: payload.sub } });
+        const user = await prisma.appUser.findUnique({
+          where: { id: payload.sub },
+          include: { tenant: { select: { name: true } } }
+        });
         if (!user) {
           unauthorized(res);
           return;

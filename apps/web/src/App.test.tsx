@@ -61,7 +61,15 @@ describe("S0.2 前端路由与页面", () => {
   it("工作台显示登录用户的名字", () => {
     useAuthStore.setState({
       status: "authed",
-      user: { id: "u1", email: "zhangsan@test.local", name: "张三", role: "author", tenantId: "t1" }
+      user: {
+        id: "u1",
+        email: "zhangsan@test.local",
+        name: "张三",
+        role: "author",
+        tenantId: "t1",
+        organizationName: "默认组织",
+        createdAt: "2026-12-10T16:02:48.094Z"
+      }
     });
 
     render(
@@ -71,7 +79,9 @@ describe("S0.2 前端路由与页面", () => {
     );
 
     expect(screen.getByRole("heading", { name: "你好，张三" })).toBeInTheDocument();
-    expect(screen.getByText("zhangsan@test.local")).toBeInTheDocument();
+    expect(screen.getAllByText("zhangsan@test.local").length).toBeGreaterThan(0);
+    expect(screen.getByText("默认组织")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-11 00:02:48")).toBeInTheDocument();
   });
 
   it("注册成功后自动进入工作台", async () => {
