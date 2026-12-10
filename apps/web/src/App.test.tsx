@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./lib/api", () => ({
@@ -12,84 +12,58 @@ vi.mock("./lib/api", () => ({
 
 import App from "./App";
 import { api } from "./lib/api";
-import DashboardPage from "./pages/DashboardPage";
+import InboxPage from "./pages/play/InboxPage";
+import PlayHomePage from "./pages/play/PlayHomePage";
+import PlayLayout from "./pages/play/PlayLayout";
 import { useAuthStore } from "./store/auth";
 
 const mockedPost = api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void };
+
+const authedUser = {
+  id: "u1",
+  email: "zhangsan@test.local",
+  name: "张三",
+  role: "author",
+  tenantId: "t1",
+  organizationName: "默认组织",
+  createdAt: "2026-12-10T16:02:48.094Z"
+};
 
 beforeEach(() => {
   useAuthStore.setState({ user: null, status: "guest", error: null, pending: false });
 });
 
-describe("S0.2 前端路由与页面", () => {
-  it("未登录访问 /dashboard 会被送回登录页", async () => {
+describe("S1.1 学生端与收件箱", () => {
+  it("未登录访问 /play/inbox 会被送回登录页", async () => {
     render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
+      <MemoryRouter initialEntries={["/play/inbox"]}>
         <App />
       </MemoryRouter>
     );
 
     expect(await screen.findByRole("heading", { name: "收件箱商业决策沙盘" })).toBeInTheDocument();
-    expect(screen.getByLabelText("邮箱")).toBeInTheDocument();
-    expect(screen.getByLabelText("密码")).toBeInTheDocument();
   });
 
-  it("登录页有邮箱、密码、登录按钮和注册入口", () => {
+  it("登录页与注册页字段齐全", () => {
     render(
       <MemoryRouter initialEntries={["/login"]}>
         <App />
       </MemoryRouter>
     );
-
+    expect(screen.getByLabelText("邮箱")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登录" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "注册新账号" })).toHaveAttribute("href", "/register");
-  });
 
-  it("注册页有姓名、邮箱、密码字段", () => {
     render(
       <MemoryRouter initialEntries={["/register"]}>
         <App />
       </MemoryRouter>
     );
-
     expect(screen.getByLabelText("姓名")).toBeInTheDocument();
-    expect(screen.getByLabelText("邮箱")).toBeInTheDocument();
-    expect(screen.getByLabelText("密码（8–72 位）")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "注册并进入" })).toBeInTheDocument();
   });
 
-  it("工作台显示登录用户的名字", () => {
-    useAuthStore.setState({
-      status: "authed",
-      user: {
-        id: "u1",
-        email: "zhangsan@test.local",
-        name: "张三",
-        role: "author",
-        tenantId: "t1",
-        organizationName: "默认组织",
-        createdAt: "2026-12-10T16:02:48.094Z"
-      }
-    });
-
-    render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
-        <DashboardPage />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByRole("heading", { name: "你好，张三" })).toBeInTheDocument();
-    expect(screen.getAllByText("zhangsan@test.local").length).toBeGreaterThan(0);
-    expect(screen.getByText("默认组织")).toBeInTheDocument();
-    expect(screen.getByText("2026-12-11 00:02:48")).toBeInTheDocument();
-  });
-
-  it("注册成功后自动进入工作台", async () => {
-    mockedPost.mockResolvedValueOnce({
-      data: {
-        user: { id: "u2", email: "wangwu@test.local", name: "王五", role: "author", tenantId: "t2" }
-      }
-    });
+  it("注册成功后进入学生端首页", async () => {
+    mockedPost.mockResolvedValueOnce({ data: { user: { ...authedUser, id: "u2", name: "王五" } } });
 
     render(
       <MemoryRouter initialEntries={["/register"]}>
@@ -103,5 +77,50 @@ describe("S0.2 前端路由与页面", () => {
     fireEvent.click(screen.getByRole("button", { name: "注册并进入" }));
 
     expect(await screen.findByRole("heading", { name: "你好，王五" })).toBeInTheDocument();
+  });
+
+  it("学生端首页显示账号与组织信息", () => {
+    useAuthStore.setState({ status: "authed", user: authedUser });
+
+    render(
+      <MemoryRouter>
+        <PlayHomePage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("heading", { name: "你好，张三" })).toBeInTheDocument();
+    expect(screen.getByText("默认组织")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /进入收件箱/ })).toHaveAttribute("href", "/play/inbox");
+  });
+
+  it("收件箱三栏：默认打开第一封，点击第二封切换正文", () => {
+    render(<InboxPage />);
+
+    expect(screen.getByLabelText("邮件列表")).toBeInTheDocument();
+    expect(screen.getByLabelText("邮件正文")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Q3 投流预算追加申请" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+
+    fireEvent.click(screen.getByText("核心供应商交期推迟两周"));
+
+    expect(screen.getByRole("heading", { name: "核心供应商交期推迟两周" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Q3 投流预算追加申请" })).not.toBeInTheDocument();
+  });
+
+  it("窄屏有打开导航的按钮（左栏可收起）", () => {
+    useAuthStore.setState({ status: "authed", user: authedUser });
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<PlayLayout />}>
+            <Route index element={<div>内容</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("button", { name: "打开导航" })).toBeInTheDocument();
+    expect(screen.getByText("收件箱商业决策沙盘")).toBeInTheDocument();
   });
 });

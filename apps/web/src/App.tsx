@@ -2,8 +2,12 @@ import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import ProtectedRoute from "./components/ProtectedRoute";
-import DashboardPage from "./pages/DashboardPage";
+import AdminHomePage from "./pages/admin/AdminHomePage";
+import AuthorHomePage from "./pages/author/AuthorHomePage";
 import LoginPage from "./pages/LoginPage";
+import InboxPage from "./pages/play/InboxPage";
+import PlayHomePage from "./pages/play/PlayHomePage";
+import PlayLayout from "./pages/play/PlayLayout";
 import RegisterPage from "./pages/RegisterPage";
 import { useAuthStore } from "./store/auth";
 
@@ -18,10 +22,20 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+
       <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
+        {/* 学生端 */}
+        <Route path="/play" element={<PlayLayout />}>
+          <Route index element={<PlayHomePage />} />
+          <Route path="inbox" element={<InboxPage />} />
+        </Route>
+
+        {/* 教师端 / 管理端：路由先按约定固定，功能在后续里程碑接入 */}
+        <Route path="/author" element={<AuthorHomePage />} />
+        <Route path="/admin" element={<AdminHomePage />} />
       </Route>
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+
+      <Route path="*" element={<Navigate to="/play" replace />} />
     </Routes>
   );
 }

@@ -14,12 +14,12 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
-  if (status === "authed") return <Navigate to="/dashboard" replace />;
+  if (status === "authed") return <Navigate to="/play" replace />;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const ok = await register(name, email, password);
-    if (ok) navigate("/dashboard", { replace: true });
+    if (ok) navigate("/play", { replace: true });
   }
 
   return (

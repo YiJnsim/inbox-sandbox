@@ -56,3 +56,12 @@ DATABASE_URL=postgresql://inbox:devpass@localhost:5433/inbox_dev \
   pnpm --filter @inbox/server exec prisma migrate deploy
 TEST_DATABASE_URL=postgresql://inbox:devpass@localhost:5433/inbox_dev pnpm test
 ```
+## 路由约定（全程遵守）
+
+| 端 | 路径 | 说明 |
+|---|---|---|
+| 学生端 | `/play` | 参与者作答；收件箱在 `/play/inbox` |
+| 教师端 | `/author` | 作者工作区；专家定键并入这里，不单独做端 |
+| 管理端 | `/admin` | 租户 / 用户 / 内容管理（后续） |
+
+单体部署不变：一个 Express 进程同时提供 API 与前端页面，不拆前端服务。

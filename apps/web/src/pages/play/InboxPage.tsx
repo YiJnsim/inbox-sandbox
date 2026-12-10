@@ -1,0 +1,76 @@
+import { useState } from "react";
+
+import { mockEmails } from "../../data/mockInbox";
+
+export default function InboxPage() {
+  const [selectedId, setSelectedId] = useState(mockEmails[0]?.id ?? "");
+  const selected = mockEmails.find((email) => email.id === selectedId) ?? mockEmails[0];
+
+  return (
+    <div className="flex h-full min-h-0">
+      <section className="flex w-[22rem] shrink-0 flex-col border-r border-slate-800" aria-label="邮件列表">
+        <div className="border-b border-slate-800 px-5 py-4">
+          <h1 className="text-base font-semibold">收件箱</h1>
+          <p className="mt-1 text-xs text-slate-500">{mockEmails.length} 封 · 未读 3</p>
+        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {mockEmails.map((email) => {
+            const active = email.id === selected?.id;
+            return (
+              <li key={email.id}>
+                <button
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => setSelectedId(email.id)}
+                  className={[
+                    "w-full border-b border-slate-800/70 px-5 py-4 text-left transition",
+                    active ? "bg-sky-500/10" : "hover:bg-slate-800/40"
+                  ].join(" ")}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className={active ? "text-sm font-medium text-sky-200" : "text-sm font-medium text-slate-200"}>
+                      {email.from}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-slate-500">{email.time}</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-slate-300">{email.subject}</p>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-500">{email.preview}</p>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="min-w-0 flex-1 overflow-y-auto" aria-label="邮件正文">
+        {selected ? (
+          <article className="mx-auto max-w-3xl px-8 py-8">
+            <p className="text-xs uppercase tracking-[0.25em] text-slate-500">{selected.time}</p>
+            <h2 className="mt-3 text-2xl font-semibold">{selected.subject}</h2>
+            <div className="mt-4 flex items-center gap-3 border-b border-slate-800 pb-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-800 text-sm">
+                {selected.from.slice(0, 1)}
+              </div>
+              <div>
+                <p className="text-sm text-slate-200">{selected.from}</p>
+                <p className="text-xs text-slate-500">{selected.role}</p>
+              </div>
+            </div>
+
+            <div className="mt-6 space-y-4 text-[15px] leading-7 text-slate-300">
+              {selected.body.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+            </div>
+
+            <p className="mt-10 rounded-lg border border-dashed border-slate-800 px-4 py-3 text-xs text-slate-600">
+              这是 S1.1 的演示邮件。作答选项、计分与真实数据将在后续步骤接入。
+            </p>
+          </article>
+        ) : (
+          <div className="flex h-full items-center justify-center text-sm text-slate-500">暂无邮件</div>
+        )}
+      </section>
+    </div>
+  );
+}
