@@ -71,7 +71,7 @@ export default function RunPage() {
             剧本 <span className="text-slate-100">{run.versionId}</span>
           </span>
         </div>
-        <p className="mt-3 text-xs text-slate-500">时钟与事件推进将在 S3 接入；本步只验证开局与初始状态落库。</p>
+        <p className="mt-3 text-xs text-slate-500">状态会随决策变化并落库；时钟推进（S3.3）与事件自动投递（S3.6）尚未接入。</p>
       </header>
 
       <StatePanel state={run.state} />

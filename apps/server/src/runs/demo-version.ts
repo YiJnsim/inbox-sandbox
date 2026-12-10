@@ -37,21 +37,27 @@ export const DEMO_EVENT = {
       label: "批准追加 200 万",
       interaction: "single",
       scoreKey: { resourceJudgment: 1, relationshipSense: 2, riskControl: -1 },
-      effects: { stateDeltas: { "trust.CMO": 0 } }
+      effects: {
+        stateDeltas: { "trust.CMO": 2 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
+      }
     },
     {
       id: "reject",
       label: "驳回，保住研发预算",
       interaction: "single",
       scoreKey: { resourceJudgment: -1, relationshipSense: -2, riskControl: 1 },
-      effects: { stateDeltas: { "trust.CMO": 0 } }
+      effects: { stateDeltas: { "trust.CMO": -1 } }
     },
     {
       id: "half",
       label: "折半 100 万＋对赌目标",
       interaction: "single",
       scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 1 },
-      effects: { stateDeltas: { "trust.CMO": 0 } }
+      effects: {
+        stateDeltas: { "trust.CMO": 0 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 100 }]
+      }
     }
   ],
   responseWindowSec: 300,
@@ -67,6 +73,8 @@ export const DEMO_VERSION_CONFIG = {
   enabledModules: ["MKT", "OPS", "RND", "HR"],
   normalRatio: 0.8,
   weights: { MKT: 0.3, OPS: 0.25, RND: 0.25, HR: 0.2 },
+  // 组织内容点 → 状态值的换算系数（demo 统一 0.1；信任按契约固定 0.10，S7.2 由 SME 校准其余变量）
+  orgPointsToState: { default: 0.1 } as Record<string, number>,
   channelWeights: { key: 2, state: 2, time: 1 },
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 13, tickSeconds: 60 },
   timeBands: DEMO_TIME_BANDS,

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
+import { applyEffects, BudgetInsufficientError, EffectsInvalidError, type Effects } from "./effects";
 import { normalizeKeyScore, rawKeyScore, timeScoreFor } from "./scoring";
 import { parseStateOrThrow } from "./state-schema";
 
@@ -41,6 +42,7 @@ interface VersionConfig {
   enabledModules?: string[];
   weights?: Record<string, number>;
   channelWeights?: { key: number; state: number; time: number };
+  orgPointsToState?: Record<string, number>;
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
@@ -283,10 +285,12 @@ export function runsRouter(): Router {
       const rawScores = options.map((item) => rawKeyScore(item.scoreKey));
       const raw = rawKeyScore(option.scoreKey);
       const keyScore = normalizeKeyScore(raw, rawScores);
-      const bands = (await versionBands(run.versionId)) ?? DEMO_TIME_BANDS;
+      const versionRow = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
+      const versionConfig = versionRow?.config as unknown as VersionConfig | undefined;
+      const bands = versionConfig?.timeBands ?? DEMO_TIME_BANDS;
+      const pointsToState = versionConfig?.orgPointsToState;
       const scoredLatencyMs = Math.max(0, acceptedAtMs - delivery.deliveredAtMs);
       const timeScore = timeScoreFor(scoredLatencyMs, bands);
-      const newState = run.state?.state ?? { business: {}, org: {} };
 
       try {
         const decision = await prisma.$transaction(async (tx) => {
@@ -295,6 +299,10 @@ export function runsRouter(): Router {
             data: { status: "answered" }
           });
           if (claimed.count === 0) throw new AlreadyAnsweredError();
+
+          const stateRow = await tx.runState.findUnique({ where: { runId: run.id } });
+          const currentState = parseStateOrThrow(stateRow?.state);
+          const newState = applyEffects(currentState, option.effects as Effects, pointsToState);
 
           const updatedRun = await tx.run.update({ where: { id: run.id }, data: { inputSeq: { increment: 1 } } });
 
@@ -310,8 +318,21 @@ export function runsRouter(): Router {
               keyRaw: raw,
               keyScore,
               timeScore,
-              newState: newState as Prisma.InputJsonValue,
+              newState: newState as unknown as Prisma.InputJsonValue,
               clientLatencyMs: parsed.data.latencyMs ?? null
+            }
+          });
+
+          await tx.runState.update({
+            where: { runId: run.id },
+            data: { state: newState as unknown as Prisma.InputJsonValue }
+          });
+
+          await tx.stateSnapshot.create({
+            data: {
+              runId: run.id,
+              inputSeq: updatedRun.inputSeq,
+              state: newState as unknown as Prisma.InputJsonValue
             }
           });
 
@@ -326,6 +347,15 @@ export function runsRouter(): Router {
       } catch (error) {
         if (error instanceof AlreadyAnsweredError) {
           res.status(409).json({ error: { code: "ALREADY_ANSWERED", message: "该决策已作答" } });
+          return;
+        }
+        if (error instanceof BudgetInsufficientError) {
+          res.status(409).json({ error: { code: "INSUFFICIENT_BUDGET", message: "预算不足，整笔决策未提交" } });
+          return;
+        }
+        if (error instanceof EffectsInvalidError) {
+          console.error("[server] invalid effects definition:", error.message);
+          res.status(500).json({ error: { code: "EFFECTS_INVALID", message: "选项效果定义不符合契约" } });
           return;
         }
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -414,11 +444,6 @@ export function runsRouter(): Router {
 
   return router;
 
-  async function versionBands(versionId: string): Promise<TimeBand[] | null> {
-    const version = await prisma.simVersion.findUnique({ where: { id: versionId } });
-    const config = version?.config as unknown as VersionConfig | undefined;
-    return config?.timeBands ?? null;
-  }
 }
 
 class AlreadyAnsweredError extends Error {}

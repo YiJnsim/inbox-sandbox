@@ -208,11 +208,22 @@ export default function RunInboxPage() {
                   <dt className="text-slate-500">输入序号</dt>
                   <dd className="text-slate-100 tabular-nums">#{receipt.inputSeq}</dd>
                 </dl>
+                <div className="mt-3 border-t border-slate-800 pt-3" aria-label="状态变化">
+                  <p className="text-xs text-slate-500">状态变化</p>
+                  <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                    <dt className="text-slate-500">对 CMO 的信任</dt>
+                    <dd className="text-slate-100 tabular-nums">
+                      {(receipt.newState.org["trust.CMO"] ?? 0).toFixed(2)}
+                    </dd>
+                    <dt className="text-slate-500">可用预算（万）</dt>
+                    <dd className="text-slate-100 tabular-nums">{receipt.newState.business.BudgetPool ?? 0}</dd>
+                  </dl>
+                </div>
                 <p className="mt-3 text-xs text-slate-500">计分以服务端送达起算，客户端计时仅供参考。</p>
                 <Link className="mt-2 inline-block text-xs text-sky-400 hover:text-sky-300" to={`/play/runs/${runId}/report`}>
                   查看报告 →
                 </Link>
-                <p className="mt-1 text-xs text-slate-500">键值为占位评分，待 SME 校准；状态效果将在 S3.2 接入。</p>
+                <p className="mt-1 text-xs text-slate-500">键值为占位评分，待 SME 校准；状态效果已按契约应用。</p>
               </div>
             ) : null}
           </section>

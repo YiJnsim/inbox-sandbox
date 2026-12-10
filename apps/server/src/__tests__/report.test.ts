@@ -52,7 +52,7 @@ describeDb("S2.4 报告（契约 RunReport，状态通道缺失 → provisional/
     });
     await prisma.eventDef.upsert({
       where: { id: demo.DEMO_EVENT.event_def_id },
-      update: {},
+      update: { options: demo.DEMO_EVENT.options, responseWindowSec: demo.DEMO_EVENT.responseWindowSec },
       create: {
         id: demo.DEMO_EVENT.event_def_id,
         versionId: demoId,

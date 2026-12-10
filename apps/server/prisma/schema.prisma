@@ -63,6 +63,7 @@ model Run {
   version        SimVersion       @relation(fields: [versionId], references: [id])
   user           AppUser          @relation(fields: [userId], references: [id])
   state          RunState?
+  snapshots      StateSnapshot[]
   deliveries     Delivery[]
   decisions      Decision[]
   idempotencyKeys IdempotencyKey[]
@@ -155,4 +156,16 @@ model RunState {
   run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@map("run_state")
+}
+model StateSnapshot {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId     String   @map("run_id") @db.Uuid
+  inputSeq  Int      @map("input_seq")
+  state     Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, inputSeq])
+  @@map("state_snapshot")
 }
