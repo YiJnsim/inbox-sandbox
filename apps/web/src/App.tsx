@@ -8,6 +8,8 @@ import LoginPage from "./pages/LoginPage";
 import InboxPage from "./pages/play/InboxPage";
 import PlayHomePage from "./pages/play/PlayHomePage";
 import PlayLayout from "./pages/play/PlayLayout";
+import RunPage from "./pages/play/RunPage";
+import StartPage from "./pages/play/StartPage";
 import RegisterPage from "./pages/RegisterPage";
 import { useAuthStore } from "./store/auth";
 
@@ -28,6 +30,8 @@ export default function App() {
         <Route path="/play" element={<PlayLayout />}>
           <Route index element={<PlayHomePage />} />
           <Route path="inbox" element={<InboxPage />} />
+          <Route path="start" element={<StartPage />} />
+          <Route path="runs/:runId" element={<RunPage />} />
         </Route>
 
         {/* 教师端 / 管理端：路由先按约定固定，功能在后续里程碑接入 */}

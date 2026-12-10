@@ -1,4 +1,5 @@
 // S0.2：租户 + 用户（登录闭环）。
+// S2.1：已发布版本、对局、对局状态（契约：RunView / State）。
 generator client {
   provider = "prisma-client-js"
 }
@@ -29,6 +30,47 @@ model AppUser {
   createdAt    DateTime @default(now()) @map("created_at")
 
   tenant Tenant? @relation(fields: [tenantId], references: [id])
+  runs   Run[]
 
   @@map("app_user")
+}
+
+model SimVersion {
+  id         String   @id @db.VarChar(128)
+  scriptName String   @map("script_name")
+  status     String   @default("published")
+  config     Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  runs Run[]
+
+  @@map("sim_version")
+}
+
+model Run {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionId    String    @map("version_id") @db.VarChar(128)
+  userId       String    @map("user_id") @db.Uuid
+  roleKey      String    @map("role_key")
+  seed         String
+  rulesVersion String    @default("rules-v1") @map("rules_version")
+  status       String    @default("active")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  version SimVersion @relation(fields: [versionId], references: [id])
+  user    AppUser    @relation(fields: [userId], references: [id])
+  state   RunState?
+
+  @@map("run")
+}
+
+model RunState {
+  runId     String   @id @map("run_id") @db.Uuid
+  state     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("run_state")
 }

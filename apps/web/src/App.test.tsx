@@ -13,11 +13,26 @@ vi.mock("./lib/api", () => ({
 import App from "./App";
 import { api } from "./lib/api";
 import InboxPage from "./pages/play/InboxPage";
+import RunPage from "./pages/play/RunPage";
+import StartPage from "./pages/play/StartPage";
 import PlayHomePage from "./pages/play/PlayHomePage";
 import PlayLayout from "./pages/play/PlayLayout";
 import { useAuthStore } from "./store/auth";
 
 const mockedPost = api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void };
+
+const runFixture = {
+  runId: "r1",
+  versionId: "demo-v1",
+  roleKey: "CEO",
+  status: "active" as const,
+  clockConfig: { quarters: 4, tickUnit: "week" as const, ticksPerQuarter: 13, tickSeconds: 60 },
+  clock: { quarter: 1, tick: 0, elapsedMs: 0, nextTickAtMs: 60000, quarterEndsAtMs: 780000 },
+  state: {
+    business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },
+    org: { "trust.CMO": 0.5, "trust.CTO": 0.5, "morale.OPS": 0.6 }
+  }
+};
 
 const authedUser = {
   id: "u1",
@@ -30,6 +45,7 @@ const authedUser = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   useAuthStore.setState({ user: null, status: "guest", error: null, pending: false });
 });
 
@@ -171,6 +187,46 @@ describe("S1.1 学生端与收件箱", () => {
     fireEvent.click(screen.getByRole("button", { name: "打开决策助手" }));
     expect((screen.getByRole("slider", { name: "追加预算额度" }) as HTMLInputElement).value).toBe("100");
     expect(screen.getByRole("checkbox", { name: /加对赌目标/ })).not.toBeChecked();
+  });
+
+  it("S2.1 选角色开局：POST /api/runs 带 versionId 与 roleKey", async () => {
+    mockedPost.mockResolvedValueOnce({ data: runFixture });
+
+    render(
+      <MemoryRouter initialEntries={["/play/start"]}>
+        <Routes>
+          <Route path="/play/start" element={<StartPage />} />
+          <Route path="/play/runs/:runId" element={<div>run-ok</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("radio", { name: /首席营销官 CMO/ }));
+    fireEvent.click(screen.getByRole("button", { name: "开始对局" }));
+
+    expect(await screen.findByText("run-ok")).toBeInTheDocument();
+    expect((api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]).toEqual([
+      "/runs",
+      { versionId: "demo-v1", roleKey: "CMO" }
+    ]);
+  });
+
+  it("S2.1 对局页展示角色、财季与双层状态", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: runFixture });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1"]}>
+        <Routes>
+          <Route path="/play/runs/:runId" element={<RunPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("heading", { name: "首席执行官 CEO" })).toBeInTheDocument();
+    expect(screen.getByText("1000")).toBeInTheDocument();
+    expect(screen.getAllByText("0.50").length).toBeGreaterThan(0);
+    expect(screen.getByText("本季剩余")).toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

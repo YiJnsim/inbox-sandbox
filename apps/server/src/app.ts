@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { authRouter } from "./auth/router";
 import { config } from "./config";
+import { runsRouter } from "./runs/router";
 
 /** 本地开发：apps/server/dist/../../web/dist → apps/web/dist */
 const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, "../../web/dist");
@@ -23,6 +24,7 @@ export function createApp(options: AppOptions = {}): Express {
   });
 
   app.use("/api/auth", authRouter());
+  app.use("/api/runs", runsRouter());
 
   // /api 下未命中的路径必须 404，不能被前端页面兜底吞掉
   app.use("/api", (_req, res) => {

@@ -1,0 +1,39 @@
+export interface RunClockConfig {
+  quarters: number;
+  tickUnit: "week" | "month";
+  ticksPerQuarter: number;
+  tickSeconds: number;
+}
+
+export interface RunClock {
+  quarter: number;
+  tick: number;
+  elapsedMs: number;
+  nextTickAtMs: number | null;
+  quarterEndsAtMs: number | null;
+}
+
+export interface RunState {
+  business: Record<string, number>;
+  org: Record<string, number>;
+}
+
+export interface RunView {
+  runId: string;
+  versionId: string;
+  roleKey: string;
+  status: "active" | "finished";
+  clockConfig: RunClockConfig;
+  clock: RunClock;
+  state: RunState;
+}
+
+export const DEMO_VERSION_ID = "demo-v1";
+
+export const ROLES = [
+  { key: "CEO", name: "首席执行官 CEO", desc: "总揽全局，在部门博弈中做最终仲裁" },
+  { key: "CMO", name: "首席营销官 CMO", desc: "对份额与投放负责，预算争夺的主力" },
+  { key: "CFO", name: "首席财务官 CFO", desc: "盯住预算与投入产出，控制经营风险" },
+  { key: "COO", name: "首席运营官 COO", desc: "交付、产能与供应链的第一责任人" },
+  { key: "HRD", name: "人力资源总监 HRD", desc: "士气、编制与组织风气的守护者" }
+] as const;

@@ -40,13 +40,21 @@ export default function PlayHomePage() {
         <p className="mt-1 text-sm text-slate-400">{user?.email}</p>
       </header>
 
-      <Link
-        className="mt-8 inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-slate-950 transition hover:bg-sky-400"
-        to="/play/inbox"
-      >
-        进入收件箱
-        <span aria-hidden="true">→</span>
-      </Link>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link
+          className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-slate-950 transition hover:bg-sky-400"
+          to="/play/start"
+        >
+          开始新对局
+          <span aria-hidden="true">→</span>
+        </Link>
+        <Link
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-5 py-3 text-sm text-slate-300 transition hover:border-slate-500 hover:text-slate-100"
+          to="/play/inbox"
+        >
+          进入收件箱
+        </Link>
+      </div>
 
       <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
         <h2 className="text-sm font-medium text-slate-300">账号信息</h2>
