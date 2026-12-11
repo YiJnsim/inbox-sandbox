@@ -27,7 +27,7 @@ const mockedPost = api.post as unknown as { mockResolvedValueOnce: (value: unkno
 
 const runFixture = {
   runId: "r1",
-  versionId: "demo-v2",
+  versionId: "demo-v3",
   roleKey: "CEO",
   status: "active" as const,
   clockConfig: { quarters: 4, tickUnit: "week" as const, ticksPerQuarter: 13, tickSeconds: 60 },
@@ -203,7 +203,7 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByText("run-ok")).toBeInTheDocument();
     expect((api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]).toEqual([
       "/runs",
-      { versionId: "demo-v2", roleKey: "CMO" }
+      { versionId: "demo-v3", roleKey: "CMO" }
     ]);
   });
 
@@ -568,8 +568,12 @@ describe("S1.1 学生端与收件箱", () => {
 
     await waitFor(() => {
       const calls = (api.put as unknown as { mock: { calls: unknown[][] } }).mock.calls;
-      expect(calls[0]?.[0]).toBe("/modules/author/demo-v2");
-      expect(calls[0]?.[1]).toMatchObject({ enabledModules: ["OPS", "RND", "HR"], org: expect.any(Object) });
+      expect(calls[0]?.[0]).toBe("/modules/author/demo-v3");
+      expect(calls[0]?.[1]).toMatchObject({
+        enabledModules: ["OPS", "RND", "HR"],
+        org: expect.any(Object),
+        eventMix: expect.objectContaining({ enabled: expect.any(Boolean), eventsPerRun: expect.any(Number) })
+      });
     });
     expect(await screen.findByText("已保存。新开对局将按此配置生效。")).toBeInTheDocument();
   });
@@ -588,6 +592,31 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByText("对 销售中心 的信任")).toBeInTheDocument();
     expect(screen.getByText("销售中心士气")).toBeInTheDocument();
     expect(screen.getByText("研发 ↔ 运营 摩擦")).toBeInTheDocument();
+  });
+
+  it("S4.4 教师端配比：默认 5 封 20%，可关闭", async () => {
+    const modules = [{ id: "MKT", name: "市场", status: "active" }];
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: {
+        enabledModules: ["MKT"],
+        modules,
+        org: undefined,
+        eventMix: { enabled: true, eventsPerRun: 5, macroShare: 0.2 }
+      }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/author"]}>
+        <Routes>
+          <Route path="/author" element={<AuthorHomePage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const perRun = await screen.findByLabelText("每局事件数");
+    expect(perRun).toHaveValue(5);
+    expect(screen.getByLabelText("宏观占比")).toHaveValue(20);
+    expect(screen.getByLabelText("启用配比")).toBeChecked();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

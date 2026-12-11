@@ -11,6 +11,12 @@ interface ModuleManifest {
   reservedInterfaces?: { stateVars: string[]; operations: string[]; events: string[] };
 }
 
+interface EventMix {
+  enabled: boolean;
+  eventsPerRun: number;
+  macroShare: number;
+}
+
 interface OrgConfig {
   departments: Record<string, string>;
   initial: {
@@ -36,6 +42,7 @@ export default function AuthorHomePage() {
   const [modules, setModules] = useState<ModuleManifest[]>([]);
   const [enabled, setEnabled] = useState<string[]>([]);
   const [org, setOrg] = useState<OrgConfig>(EMPTY_ORG);
+  const [eventMix, setEventMix] = useState<EventMix>({ enabled: true, eventsPerRun: 5, macroShare: 0.2 });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   function setOrgField(section: "departments" | "trust" | "morale", key: string, value: string | number) {
@@ -59,13 +66,14 @@ export default function AuthorHomePage() {
     let cancelled = false;
     async function load() {
       try {
-        const res = await api.get<{ enabledModules: string[]; modules: ModuleManifest[]; org?: OrgConfig }>(
+        const res = await api.get<{ enabledModules: string[]; modules: ModuleManifest[]; org?: OrgConfig; eventMix?: EventMix }>(
           `/modules/author/${DEMO_VERSION_ID}`
         );
         if (cancelled) return;
         setModules(res.data.modules);
         setEnabled(res.data.enabledModules);
         if (res.data.org) setOrg(res.data.org);
+        if (res.data.eventMix) setEventMix(res.data.eventMix);
       } catch (err) {
         if (!cancelled) setError(errorMessage(err));
       } finally {
@@ -87,12 +95,14 @@ export default function AuthorHomePage() {
     setError(null);
     setSaved(false);
     try {
-      const res = await api.put<{ enabledModules: string[]; org?: OrgConfig }>(`/modules/author/${DEMO_VERSION_ID}`, {
+      const res = await api.put<{ enabledModules: string[]; org?: OrgConfig; eventMix?: EventMix }>(`/modules/author/${DEMO_VERSION_ID}`, {
         enabledModules: enabled,
-        org
+        org,
+        eventMix
       });
       setEnabled(res.data.enabledModules);
       if (res.data.org) setOrg(res.data.org);
+      if (res.data.eventMix) setEventMix(res.data.eventMix);
       setSaved(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -139,6 +149,59 @@ export default function AuthorHomePage() {
             );
           })}
         </ul>
+
+        <section className="mt-8 border-t border-slate-800 pt-6">
+          <h2 className="text-sm font-semibold text-slate-200">事件配比</h2>
+          <p className="mt-1 text-xs text-slate-500">控制一局投递多少事件、其中多少是宏观/危机。关闭则按剧本全部投递。</p>
+
+          <label className="mt-4 flex items-center gap-2 text-sm text-slate-300">
+            <input
+              aria-label="启用配比"
+              type="checkbox"
+              checked={eventMix.enabled}
+              onChange={(event) => {
+                setSaved(false);
+                setEventMix((current) => ({ ...current, enabled: event.target.checked }));
+              }}
+              className="h-4 w-4 accent-sky-500"
+            />
+            启用配比（按事件数抽样）
+          </label>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs text-slate-400">
+              每局事件数
+              <input
+                aria-label="每局事件数"
+                type="number"
+                min={1}
+                max={10}
+                value={eventMix.eventsPerRun}
+                onChange={(event) => {
+                  setSaved(false);
+                  setEventMix((current) => ({ ...current, eventsPerRun: Number(event.target.value) }));
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+              />
+            </label>
+            <label className="block text-xs text-slate-400">
+              宏观/危机占比（%）
+              <input
+                aria-label="宏观占比"
+                type="number"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(eventMix.macroShare * 100)}
+                onChange={(event) => {
+                  setSaved(false);
+                  setEventMix((current) => ({ ...current, macroShare: Number(event.target.value) / 100 }));
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+              />
+            </label>
+          </div>
+        </section>
 
         <section className="mt-8 border-t border-slate-800 pt-6">
           <h2 className="text-sm font-semibold text-slate-200">组织配置（显示名与初值）</h2>

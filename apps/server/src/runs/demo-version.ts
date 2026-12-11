@@ -1,4 +1,4 @@
-export const DEMO_VERSION_ID = "demo-v2";
+export const DEMO_VERSION_ID = "demo-v3";
 export const DEMO_RULES_VERSION = "rules-v1";
 
 export interface TimeBand {
@@ -12,15 +12,20 @@ export const DEMO_TIME_BANDS: TimeBand[] = [
   { throughMs: null, score: 0.3 }
 ];
 
-export const DEMO_EVENT_ID = "ev2_budget";
+export const DEMO_EVENT_ID = "ev3_budget";
 export const DEMO_EVENT_IDS = [
-  "ev2_budget",
-  "ev2_supplier",
-  "ev2_blame",
-  "ev2_rnd_protest",
-  "ev2_price_war",
-  "ev2_crisis"
+  "ev3_budget",
+  "ev3_supplier",
+  "ev3_blame",
+  "ev3_rnd_protest",
+  "ev3_price_war",
+  "ev3_crisis",
+  "ev3_hr_freeze",
+  "ev3_macro"
 ];
+
+/** 默认事件配比：每局 5 个事件，其中 20% 为宏观/危机。 */
+export const DEFAULT_EVENT_MIX = { enabled: true, eventsPerRun: 5, macroShare: 0.2 };
 
 /**
  * 演示事件（S2.2）。键值为占位键，明确标注待 SME 校准。
@@ -51,8 +56,8 @@ export const DEMO_EVENT = {
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
       },
       followUpTriggers: [
-        { event_def_id: "ev2_rnd_protest", delay_sec: 20 },
-        { event_def_id: "ev2_price_war", delay_sec: 40 }
+        { event_def_id: "ev3_rnd_protest", delay_sec: 20 },
+        { event_def_id: "ev3_price_war", delay_sec: 40 }
       ]
     },
     {
@@ -84,7 +89,7 @@ export const DEMO_EVENT = {
 
 /** 第二条：15 秒后到达（OPS 供应商延期）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_SUPPLIER = {
-  event_def_id: "ev2_supplier",
+  event_def_id: "ev3_supplier",
   module: "OPS",
   kind: "decision",
   type: "normal",
@@ -132,7 +137,7 @@ export const DEMO_EVENT_SUPPLIER = {
 
 /** 第三条：30 秒后到达（RND 跨部门甩锅）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_BLAME = {
-  event_def_id: "ev2_blame",
+  event_def_id: "ev3_blame",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -183,7 +188,7 @@ export const DEMO_EVENT_BLAME = {
 
 /** 分支后续：批准预算后 20 秒（RND 抗议）。 */
 export const DEMO_EVENT_RND_PROTEST = {
-  event_def_id: "ev2_rnd_protest",
+  event_def_id: "ev3_rnd_protest",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -228,7 +233,7 @@ export const DEMO_EVENT_RND_PROTEST = {
 
 /** 分支后续：批准预算后 40 秒（竞品降价）。 */
 export const DEMO_EVENT_PRICE_WAR = {
-  event_def_id: "ev2_price_war",
+  event_def_id: "ev3_price_war",
   module: "MKT",
   kind: "decision",
   type: "normal",
@@ -270,7 +275,7 @@ export const DEMO_EVENT_PRICE_WAR = {
 
 /** 危机事件：45 秒弹窗（20% 通道的样本，配比抽样在 S4.4）。 */
 export const DEMO_EVENT_CRISIS = {
-  event_def_id: "ev2_crisis",
+  event_def_id: "ev3_crisis",
   module: "MKT",
   kind: "decision",
   type: "crisis",
@@ -318,13 +323,102 @@ export const DEMO_EVENT_CRISIS = {
   keySource: "placeholder-pending-sme"
 } as const;
 
+/** 事件库补充：内部事件（HR），仅参与配比抽样。 */
+export const DEMO_EVENT_HR_FREEZE = {
+  event_def_id: "ev3_hr_freeze",
+  module: "HR",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "CHRO",
+    channel: "email",
+    subject: "关键岗位招聘被冻结",
+    body:
+      "老板：财务把招聘名额冻结了，研发和销售各有两个关键岗位空着。业务负责人在催人，HR 担心再拖会丢候选人。需要您定一下优先级。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "unfreeze_rnd",
+      label: "优先解冻研发岗位",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 1, riskControl: 0 },
+      effects: { stateDeltas: { "trust.CTO": 1, "morale.RND": 1 } }
+    },
+    {
+      id: "unfreeze_sales",
+      label: "优先解冻销售岗位",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 1, riskControl: 0 },
+      effects: { stateDeltas: { "trust.CMO": 1, "morale.MKT": 1 } }
+    },
+    {
+      id: "keep_frozen",
+      label: "继续冻结，先保利润",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: -1, riskControl: 1 },
+      effects: { stateDeltas: { "trust.HRD": -1, "morale.HR": -1 } }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "pool", delay_sec: 50 },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+/** 事件库补充：宏观事件，仅参与配比抽样。 */
+export const DEMO_EVENT_MACRO = {
+  event_def_id: "ev3_macro",
+  module: "MKT",
+  kind: "decision",
+  type: "macro",
+  narrative: {
+    from: "CMO",
+    channel: "email",
+    subject: "宏观：原材料价格跳涨 12%",
+    body:
+      "老板：上游原材料一周涨了 12%，同行已经开始调价。我们的年度报价还没到期，是否提前调整、要不要囤货，需要您拍板。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "raise_price",
+      label: "提前涨价 8%",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 0 },
+      effects: { stateDeltas: { Share: -0.02, Sentiment: 0.05 } }
+    },
+    {
+      id: "stock_up",
+      label: "囤三个月库存",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: 1 },
+      effects: {
+        stateDeltas: { Cost: 60 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 60 }]
+      }
+    },
+    {
+      id: "absorb",
+      label: "自己消化，不涨价",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: 1, riskControl: -1 },
+      effects: { stateDeltas: { "trust.CMO": 1, Sentiment: -0.05 } }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "pool", delay_sec: 60 },
+  keySource: "placeholder-pending-sme"
+} as const;
+
 export const DEMO_EVENTS = [
   DEMO_EVENT,
   DEMO_EVENT_SUPPLIER,
   DEMO_EVENT_BLAME,
   DEMO_EVENT_RND_PROTEST,
   DEMO_EVENT_PRICE_WAR,
-  DEMO_EVENT_CRISIS
+  DEMO_EVENT_CRISIS,
+  DEMO_EVENT_HR_FREEZE,
+  DEMO_EVENT_MACRO
 ] as const;
 
 /**

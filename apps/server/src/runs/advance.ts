@@ -41,8 +41,9 @@ export async function advanceRun(
           const coupling = config.coupling ?? DEFAULT_COUPLING;
           const ticksPerQuarter = Math.max(1, config.clock.ticksPerQuarter);
           const totalMs = clock.totalTicks * clock.tickMs;
-          const context = fresh.frozenContext as { enabledModules?: string[] } | null;
+          const context = fresh.frozenContext as { enabledModules?: string[]; plan?: string[] | null } | null;
           const enabledModules = new Set(context?.enabledModules ?? ACTIVE_MODULE_IDS);
+          const plan = Array.isArray(context?.plan) ? new Set(context.plan) : null;
           const lowestTimeScore = (config.timeBands ?? DEMO_TIME_BANDS).at(-1)?.score ?? 0;
 
           const tickAdvanced = clock.tick > fresh.currentTick;
@@ -105,12 +106,13 @@ export async function advanceRun(
               const triggerKind = trigger?.kind ?? "start";
               return { eventDef, triggerKind, delayMs: Math.max(0, trigger?.delay_sec ?? 0) * 1000 };
             })
-            .filter(
-              (item) =>
-                item.triggerKind === "start" &&
-                item.delayMs <= clock.elapsedMs &&
-                enabledModules.has(item.eventDef.module)
-            )
+            .filter((item) => {
+              if (item.triggerKind !== "start" && item.triggerKind !== "pool") return false;
+              if (item.delayMs > clock.elapsedMs) return false;
+              if (!enabledModules.has(item.eventDef.module)) return false;
+              if (plan) return plan.has(item.eventDef.id);
+              return item.triggerKind === "start";
+            })
             .sort((a, b) => a.delayMs - b.delayMs || a.eventDef.id.localeCompare(b.eventDef.id));
 
           for (const { eventDef, delayMs } of dueEvents) {
@@ -144,7 +146,7 @@ export async function advanceRun(
             const trigger = eventDef.trigger as { kind?: string } | null;
             return trigger?.kind === "quarterCrisis";
           });
-          if (crisisDef && enabledModules.has(crisisDef.module)) {
+          if (crisisDef && enabledModules.has(crisisDef.module) && (!plan || plan.has(crisisDef.id))) {
             const checks = await tx.runEvent.findMany({ where: { runId: fresh.id, kind: "crisis_check" } });
             const checkedQuarters = new Set(
               checks.map((check) => (check.payload as { quarter?: number } | null)?.quarter).filter(Boolean)

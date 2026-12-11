@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
-import { getEnabledModules, getOrgConfig } from "../modules/config";
+import { getEnabledModules, getEventMix, getOrgConfig } from "../modules/config";
+import { buildEventPlan, type EventMix } from "./event-mix";
 import { applyOrgInitial, normalizeOrgConfig, ownerLabels, type OrgConfig } from "../modules/org-config";
 import { isFinModule } from "../modules/fin-reserved";
 import { ACTIVE_MODULE_IDS, isKnownModule } from "../modules/registry";
@@ -45,6 +46,8 @@ interface VersionClockConfig {
 interface FrozenContext {
   enabledModules?: string[];
   org?: OrgConfig;
+  eventMix?: EventMix;
+  plan?: string[] | null;
   versionId: string;
   rulesVersion: string;
   roleKey: string;
@@ -201,7 +204,10 @@ export function runsRouter(): Router {
       };
 
       const enabledModules = await getEnabledModules(prisma, version.id);
-      const eventModules = await prisma.eventDef.findMany({ where: { versionId: version.id }, select: { module: true } });
+      const eventDefs = await prisma.eventDef.findMany({ where: { versionId: version.id } });
+      const eventMix = await getEventMix(prisma, version.id);
+      const plan = buildEventPlan(eventDefs, eventMix);
+      const eventModules = eventDefs.map((item) => ({ module: item.module }));
       const unknownModules = eventModules.map((item) => item.module).filter((module) => !isKnownModule(module));
       if (unknownModules.length > 0) {
         res.status(400).json({ error: { code: "INVALID_MODULE_CONFIG", message: "事件归属了未注册的模块" } });
@@ -220,6 +226,8 @@ export function runsRouter(): Router {
         seed,
         enabledModules,
         org: orgConfig,
+        eventMix,
+        plan,
         initialState: stateWithEff,
         config
       };
