@@ -401,6 +401,44 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByRole("radio", { name: /批准追加 200 万/ })).toBeDisabled();
   });
 
+  it("作答后回显所选选项（打勾 + 你的选择）", async () => {
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) => {
+      if (url.endsWith("/decisions")) {
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                delivery_id: "dl_1",
+                inputSeq: 1,
+                optionId: "reject",
+                acceptedAtMs: 12000,
+                scoredLatencyMs: 12000,
+                keyScore: 0,
+                timeScore: 1
+              }
+            ]
+          }
+        });
+      }
+      if (url.endsWith("/inbox")) {
+        return Promise.resolve({ data: { items: [{ ...deliveryFixture, status: "answered" }] } });
+      }
+      return Promise.resolve({ data: runFixture });
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("radio", { name: /驳回，保住研发预算/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("你的选择")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /批准追加 200 万/ })).toHaveAttribute("aria-checked", "false");
+  });
+
   it("S3.8 危机自动弹窗：选择应对并提交", async () => {
     (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
       Promise.resolve(url.endsWith("/inbox") ? { data: { items: [deliveryFixture, crisisFixture] } } : { data: runFixture })

@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import Modal from "../../components/Modal";
 import { api, errorMessage } from "../../lib/api";
-import type { DecisionReceipt, Delivery, RunView } from "../../types/run";
+import type { DecisionReceipt, DecisionRecord, Delivery, RunView } from "../../types/run";
 
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -22,15 +22,22 @@ export default function RunInboxPage() {
   const [openedAt, setOpenedAt] = useState<number>(() => Date.now());
   const [now, setNow] = useState<number>(() => Date.now());
   const [runView, setRunView] = useState<RunView | null>(null);
+  const [decisions, setDecisions] = useState<DecisionRecord[]>([]);
   const [crisisOpen, setCrisisOpen] = useState(false);
   const [crisisChoice, setCrisisChoice] = useState<string | null>(null);
   const seenCrisis = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
-      const res = await api.get<{ items: Delivery[] }>(`/runs/${runId}/inbox`);
-      setItems(res.data.items);
-      setSelectedId((current) => current ?? res.data.items[0]?.delivery_id ?? null);
+      const [inboxRes, decisionsRes] = await Promise.all([
+        api.get<{ items: Delivery[] }>(`/runs/${runId}/inbox`),
+        api
+          .get<{ items: DecisionRecord[] }>(`/runs/${runId}/decisions`)
+          .catch(() => ({ data: { items: [] as DecisionRecord[] } }))
+      ]);
+      setItems(inboxRes.data.items);
+      setDecisions(decisionsRes.data.items ?? []);
+      setSelectedId((current) => current ?? inboxRes.data.items[0]?.delivery_id ?? null);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -79,6 +86,9 @@ export default function RunInboxPage() {
 
   const selected = items.find((item) => item.delivery_id === selectedId) ?? items[0];
   const answered = selected?.status === "answered";
+  const answeredOptionId = selected
+    ? decisions.find((decision) => decision.delivery_id === selected.delivery_id)?.optionId
+    : undefined;
   // runView 未加载前也锁住，避免结束瞬间抢答
   const locked = answered || finished || !runView;
 
@@ -249,7 +259,7 @@ export default function RunInboxPage() {
             <h3 className="text-sm font-medium text-slate-300">你会怎么做？</h3>
             <div className="mt-3 space-y-2" role="radiogroup" aria-label="单选一个选项">
               {selected.options.map((option) => {
-                const checked = option.id === choice;
+                const checked = option.id === (choice ?? answeredOptionId);
                 return (
                   <button
                     key={option.id}
@@ -273,7 +283,12 @@ export default function RunInboxPage() {
                     >
                       ✓
                     </span>
-                    <span className="text-sm text-slate-200">{option.label}</span>
+                    <span className="text-sm text-slate-200">
+                      {option.label}
+                      {answered && option.id === answeredOptionId ? (
+                        <span className="ml-2 text-xs text-emerald-400">你的选择</span>
+                      ) : null}
+                    </span>
                   </button>
                 );
               })}

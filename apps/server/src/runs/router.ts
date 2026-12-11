@@ -406,6 +406,35 @@ export function runsRouter(): Router {
   );
 
   router.get(
+    "/:runId/decisions",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const run = await prisma.run.findFirst({ where: { id: req.params.runId, userId: user.id } });
+      if (!run) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+
+      const decisions = await prisma.decision.findMany({
+        where: { runId: run.id },
+        orderBy: { inputSeq: "asc" }
+      });
+
+      res.status(200).json({
+        items: decisions.map((decision) => ({
+          delivery_id: decision.deliveryId,
+          inputSeq: decision.inputSeq,
+          optionId: decision.optionId,
+          acceptedAtMs: decision.acceptedAtMs,
+          scoredLatencyMs: decision.scoredLatencyMs,
+          keyScore: decision.keyScore,
+          timeScore: decision.timeScore
+        }))
+      });
+    })
+  );
+
+  router.get(
     "/:runId/report",
     asyncHandler(async (req, res) => {
       const user = res.locals.user as { id: string };

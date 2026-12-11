@@ -1,4 +1,4 @@
-﻿import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import type { Express } from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ function cookieOf(res: request.Response): string {
   const raw = res.headers["set-cookie"];
   const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
   const token = list.find((item: string) => item.startsWith("token="));
-  if (!token) throw new Error("鏈嬁鍒?Cookie");
+  if (!token) throw new Error("未拿到 Cookie");
   return token.split(";")[0]!;
 }
 
@@ -33,7 +33,7 @@ async function backdate(runId: string, seconds: number): Promise<void> {
   await prisma.run.update({ where: { id: runId }, data: { startedAt: new Date(Date.now() - seconds * 1000) } });
 }
 
-describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/瀛ｃ€? 瀛ｏ級", () => {
+describeDb("S3.3 tick 推进与财季事件（5 秒/tick、6 tick/季、4 季）", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB!;
     process.env.JWT_SECRET = "test-secret-not-for-production";
@@ -50,7 +50,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
     await prisma.simVersion.upsert({
       where: { id: demoId },
       update: { status: "published", config: demo.DEMO_VERSION_CONFIG },
-      create: { id: demoId, scriptName: "婕旂ず鍓ф湰", status: "published", config: demo.DEMO_VERSION_CONFIG }
+      create: { id: demoId, scriptName: "演示剧本", status: "published", config: demo.DEMO_VERSION_CONFIG }
     });
     await prisma.eventDef.upsert({
       where: { id: demo.DEMO_EVENT.event_def_id },
@@ -69,7 +69,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
       }
     });
 
-    const reg = await request(app).post("/api/auth/register").send({ name: "鏃堕挓", email, password });
+    const reg = await request(app).post("/api/auth/register").send({ name: "时钟", email, password });
     cookie = cookieOf(reg);
   });
 
@@ -77,7 +77,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
     await prisma?.$disconnect();
   });
 
-  it("璺ㄨ繃 11 绉掞細tick=2锛宼ick 浜嬩欢鍙啓涓€娆?, async () => {
+  it("跨过 11 秒：tick=2，tick 事件只写一次", async () => {
     const runId = await startRun();
     await backdate(runId, 11);
 
@@ -94,7 +94,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
     expect(events.filter((event) => event.kind === "tick")).toHaveLength(2);
   });
 
-  it("璺ㄨ繃 35 绉掞細杩涘叆绗?2 瀛ｏ紝鍐?quarter 浜嬩欢", async () => {
+  it("跨过 35 秒：进入第 2 季，写 quarter 事件", async () => {
     const runId = await startRun();
     await backdate(runId, 35);
 
@@ -107,7 +107,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
     expect(quarters[0]!.quarter).toBe(1);
   });
 
-  it("瓒呰繃 2 鍒嗛挓锛歠inished銆佹湭绛旀姇閫掕繃鏈熴€佷笉鑳藉啀浣滅瓟", async () => {
+  it("超过 2 分钟：finished、未答投递过期、不能再作答", async () => {
     const runId = await startRun();
     await backdate(runId, 125);
 
@@ -131,7 +131,7 @@ describeDb("S3.3 tick 鎺ㄨ繘涓庤储瀛ｄ簨浠讹紙5 绉?tick銆? tick/�
     expect(finishedEvents).toHaveLength(1);
   });
 
-  it("鏃堕棿妗ｆ寜鏈嶅姟绔椂閽熻锛歜ackdate 40 绉掍綔绛旓紝鏃堕棿鍒嗚惤 0.70", async () => {
+  it("时间档按服务端时钟计：backdate 40 秒作答，时间分落 0.70", async () => {
     const runId = await startRun();
     await backdate(runId, 40);
 

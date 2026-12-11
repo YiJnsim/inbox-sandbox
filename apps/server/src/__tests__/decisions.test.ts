@@ -208,6 +208,25 @@ describeDb("S2.2 作答与键表计分（契约 DecisionReceipt）", () => {
     expect(duplicate.body.error.code).toBe("ALREADY_ANSWERED");
   });
 
+  it("GET /runs/:id/decisions：回显已作答选项，越权 404", async () => {
+    const runId = await startRun();
+    const item = (await inbox(runId)).body.items[0];
+
+    await request(app)
+      .post(`/api/runs/${runId}/decisions`)
+      .set("Cookie", cookieA)
+      .set("Idempotency-Key", `rec-${Date.now()}`)
+      .send({ delivery_id: item.delivery_id, interaction: "single", optionId: "reject" });
+
+    const res = await request(app).get(`/api/runs/${runId}/decisions`).set("Cookie", cookieA);
+    expect(res.status).toBe(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0]).toMatchObject({ delivery_id: item.delivery_id, optionId: "reject", inputSeq: 1 });
+
+    const other = await request(app).get(`/api/runs/${runId}/decisions`).set("Cookie", cookieB);
+    expect(other.status).toBe(404);
+  });
+
   it("超时：超过作答时限返回 409 EXPIRED", async () => {
     const runId = await startRun();
     const item = (await inbox(runId)).body.items[0];

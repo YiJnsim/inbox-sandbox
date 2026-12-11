@@ -82,3 +82,12 @@ export interface RunReport {
   total: number | null;
   modules: ModuleScore[];
 }
+export interface DecisionRecord {
+  delivery_id: string;
+  inputSeq: number;
+  optionId: string;
+  acceptedAtMs: number;
+  scoredLatencyMs: number;
+  keyScore: number;
+  timeScore: number;
+}
