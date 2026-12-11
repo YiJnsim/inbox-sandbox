@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import { FIN_RESERVED_INTERFACES } from "./fin-reserved";
 
 export type ModuleId = "MKT" | "OPS" | "RND" | "HR" | "FIN";
 
@@ -45,11 +45,7 @@ export const MODULE_REGISTRY: ModuleManifest[] = [
   {
     ...manifest("FIN", "财务"),
     status: "locked",
-    reservedInterfaces: {
-      stateVars: ["cash", "leverage", "valuation", "stockPrice", "equityCapital"],
-      operations: ["issueBond", "issueEquity", "buyback", "dividend"],
-      events: ["shortSelling", "acquisition", "earnOut"]
-    }
+    reservedInterfaces: FIN_RESERVED_INTERFACES
   }
 ];
 
@@ -62,4 +58,3 @@ export function isKnownModule(id: string): boolean {
   return MODULE_REGISTRY.some((item) => item.id === id);
 }
 
-export type { RequestHandler };

@@ -93,7 +93,7 @@ export default function AuthorHomePage() {
                 <label htmlFor={`module-${module.id}`} className={locked ? "text-slate-500" : "text-slate-200"}>
                   <span className="font-medium">{module.name}</span>
                   <span className="ml-2 text-xs uppercase tracking-wider text-slate-500">{module.id}</span>
-                  {locked ? <span className="ml-2 text-xs text-amber-400">锁定 · 仅预留接口</span> : null}
+                  {locked ? <span className="ml-2 text-xs text-amber-400">锁定 · 仅预留接口（不可启用）</span> : null}
                 </label>
               </li>
             );

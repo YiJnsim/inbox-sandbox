@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
 import { getEnabledModules } from "../modules/config";
+import { isFinModule } from "../modules/fin-reserved";
 import { ACTIVE_MODULE_IDS, isKnownModule } from "../modules/registry";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
 import { advanceRun } from "./advance";
@@ -197,6 +198,10 @@ export function runsRouter(): Router {
       const unknownModules = eventModules.map((item) => item.module).filter((module) => !isKnownModule(module));
       if (unknownModules.length > 0) {
         res.status(400).json({ error: { code: "INVALID_MODULE_CONFIG", message: "事件归属了未注册的模块" } });
+        return;
+      }
+      if (eventModules.some((item) => isFinModule(item.module))) {
+        res.status(400).json({ error: { code: "FIN_MODULE_RESERVED", message: "FIN 仅为预留接口，不能承载事件" } });
         return;
       }
 
