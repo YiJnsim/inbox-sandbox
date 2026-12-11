@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import Modal from "../../components/Modal";
 import { api, errorMessage } from "../../lib/api";
 import type { DecisionReceipt, Delivery, RunView } from "../../types/run";
 
@@ -21,6 +22,9 @@ export default function RunInboxPage() {
   const [openedAt, setOpenedAt] = useState<number>(() => Date.now());
   const [now, setNow] = useState<number>(() => Date.now());
   const [runView, setRunView] = useState<RunView | null>(null);
+  const [crisisOpen, setCrisisOpen] = useState(false);
+  const [crisisChoice, setCrisisChoice] = useState<string | null>(null);
+  const seenCrisis = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -93,20 +97,23 @@ export default function RunInboxPage() {
   const elapsedSeconds = Math.max(0, Math.floor((now - openedAt) / 1000));
   const elapsedLabel = `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, "0")}`;
 
-  async function onSubmit() {
-    if (!selected || !choice) return;
+  async function submit(delivery: Delivery, optionId: string, fromCrisis = false) {
     setPending(true);
     setError(null);
     try {
       const res = await api.post<DecisionReceipt>(
         `/runs/${runId}/decisions`,
-        { delivery_id: selected.delivery_id, interaction: "single", optionId: choice },
+        { delivery_id: delivery.delivery_id, interaction: "single", optionId },
         { headers: { "Idempotency-Key": newIdempotencyKey() } }
       );
       setReceipt(res.data);
+      setSelectedId(delivery.delivery_id);
       setItems((current) =>
-        current.map((item) => (item.delivery_id === selected.delivery_id ? { ...item, status: "answered" } : item))
+        current.map((item) => (item.delivery_id === delivery.delivery_id ? { ...item, status: "answered" } : item))
       );
+      if (fromCrisis) {
+        setCrisisOpen(false);
+      }
     } catch (err) {
       setError(errorMessage(err));
       void load();
@@ -114,6 +121,22 @@ export default function RunInboxPage() {
       setPending(false);
     }
   }
+
+  async function onSubmit() {
+    if (!selected || !choice) return;
+    await submit(selected, choice);
+  }
+
+  const crisis = items.find((item) => item.type === "crisis" && item.status === "pending");
+
+  // 危机自动弹窗：每条危机只自动弹一次；关闭后仍可在列表里重新打开
+  useEffect(() => {
+    if (!crisis || !runView || runView.status === "finished") return;
+    if (seenCrisis.current.has(crisis.delivery_id)) return;
+    seenCrisis.current.add(crisis.delivery_id);
+    setCrisisChoice(null);
+    setCrisisOpen(true);
+  }, [crisis, runView]);
 
   if (loading) {
     return <div className="flex h-full items-center justify-center text-sm text-slate-500">正在加载收件箱…</div>;
@@ -193,9 +216,23 @@ export default function RunInboxPage() {
             </div>
           ) : null}
 
-          <p className="text-xs uppercase tracking-[0.25em] text-slate-500">
-            {selected.type} · {selected.module}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs uppercase tracking-[0.25em] text-slate-500">
+              {selected.type} · {selected.module}
+            </p>
+            {selected.type === "crisis" && selected.status === "pending" && !finished ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCrisisChoice(null);
+                  setCrisisOpen(true);
+                }}
+                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1 text-xs text-rose-300 transition hover:border-rose-400"
+              >
+                处理危机
+              </button>
+            ) : null}
+          </div>
           <h2 className="mt-3 text-2xl font-semibold">{String(selected.narrative.subject ?? "未命名决策")}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
             <span>来自 {String(selected.narrative.from)}</span>
@@ -303,6 +340,68 @@ export default function RunInboxPage() {
           </div>
         </article>
       </section>
+
+      <Modal
+        open={crisisOpen && Boolean(crisis)}
+        onClose={() => setCrisisOpen(false)}
+        title="突发危机"
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">危机需要立即应对，超时按未处理计。</span>
+            <button
+              type="button"
+              onClick={() => crisis && crisisChoice && void submit(crisis, crisisChoice, true)}
+              disabled={!crisisChoice || pending || finished}
+              className="rounded-lg bg-rose-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-rose-400 disabled:opacity-50"
+            >
+              {pending ? "提交中…" : "提交应对"}
+            </button>
+          </div>
+        }
+      >
+        {crisis ? (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-rose-300">黑天鹅事件</p>
+              <p className="mt-1 text-slate-100">{String(crisis.narrative.subject ?? "")}</p>
+              <p className="mt-2 whitespace-pre-line text-sm text-slate-300">{crisis.narrative.body}</p>
+            </div>
+
+            <div className="space-y-2" role="radiogroup" aria-label="危机应对">
+              {crisis.options.map((option) => {
+                const checked = option.id === crisisChoice;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    disabled={finished || pending}
+                    onClick={() => setCrisisChoice(option.id)}
+                    className={[
+                      "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition",
+                      checked ? "border-rose-400 bg-rose-500/10" : "border-slate-800 hover:border-slate-600"
+                    ].join(" ")}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        "flex h-5 w-5 items-center justify-center rounded-full border text-[11px]",
+                        checked ? "border-rose-300 bg-rose-500 text-slate-950" : "border-slate-600 text-transparent"
+                      ].join(" ")}
+                    >
+                      ✓
+                    </span>
+                    <span className="text-sm text-slate-200">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-xs text-slate-500">应对会影响媒体关系、舆情与预算；取消弹窗后可在收件箱里再次打开。</p>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

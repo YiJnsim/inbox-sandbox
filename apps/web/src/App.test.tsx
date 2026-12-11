@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,30 @@ const deliveryFixture = {
     { id: "approve", label: "批准追加 200 万", interaction: "single" },
     { id: "reject", label: "驳回，保住研发预算", interaction: "single" },
     { id: "half", label: "折半 100 万＋对赌目标", interaction: "single" }
+  ]
+};
+
+const crisisFixture = {
+  delivery_id: "dl_crisis",
+  event_def_id: "ev_demo_crisis",
+  deliverySeq: 6,
+  module: "MKT",
+  kind: "decision",
+  type: "crisis",
+  narrative: {
+    from: "CMO",
+    channel: "popup",
+    subject: "突发：供应商违规原料被媒体曝光",
+    body: "媒体曝光我们的供应商使用违规原料，需要立即定调。"
+  },
+  deliveredAtMs: 45000,
+  deadlineAtMs: 120000,
+  status: "pending",
+  selection: { mode: "one" },
+  options: [
+    { id: "recall", label: "立即公开召回并道歉", interaction: "single" },
+    { id: "silent", label: "低调处理，先压热度", interaction: "single" },
+    { id: "blame", label: "把责任推给供应商", interaction: "single" }
   ]
 };
 
@@ -375,6 +399,56 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByText("对局结束")).toBeInTheDocument();
     expect(await screen.findByText("对局已结束，未作答的邮件已过期。")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /批准追加 200 万/ })).toBeDisabled();
+  });
+
+  it("S3.8 危机自动弹窗：选择应对并提交", async () => {
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/inbox") ? { data: { items: [deliveryFixture, crisisFixture] } } : { data: runFixture })
+    );
+    (api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: { ...receiptFixture, delivery_id: "dl_crisis" }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("突发危机")).toBeInTheDocument();
+    expect(within(dialog).getByText(/供应商违规原料/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: /立即公开召回并道歉/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交应对" }));
+
+    const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls[0]?.[1]).toEqual({ delivery_id: "dl_crisis", interaction: "single", optionId: "recall" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("S3.8 关闭危机弹窗后可从收件箱重新打开", async () => {
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/inbox") ? { data: { items: [deliveryFixture, crisisFixture] } } : { data: runFixture })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "关闭弹窗" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("突发：供应商违规原料被媒体曝光"));
+    fireEvent.click(screen.getByRole("button", { name: "处理危机" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

@@ -267,12 +267,63 @@ export const DEMO_EVENT_PRICE_WAR = {
   keySource: "placeholder-pending-sme"
 } as const;
 
+/** 危机事件：45 秒弹窗（20% 通道的样本，配比抽样在 S4.4）。 */
+export const DEMO_EVENT_CRISIS = {
+  event_def_id: "ev_demo_crisis",
+  module: "MKT",
+  kind: "decision",
+  type: "crisis",
+  narrative: {
+    from: "CMO",
+    channel: "popup",
+    subject: "突发：供应商违规原料被媒体曝光",
+    body:
+      "老板：财经媒体今早发出调查报道，指我们华东供应商使用违规原料，话题已冲上热搜。公关部建议立即回应，销售在问要不要停售相关产品，供应商那边电话已经打爆。需要您现在定调。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "recall",
+      label: "立即公开召回并道歉",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 2, riskControl: 2 },
+      effects: {
+        stateDeltas: { "mediaRelation": 2, Sentiment: 0.1 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 80 }]
+      }
+    },
+    {
+      id: "silent",
+      label: "低调处理，先压热度",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: -1, riskControl: -2 },
+      effects: {
+        stateDeltas: { "mediaRelation": -2, Sentiment: -0.15 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 20 }]
+      }
+    },
+    {
+      id: "blame",
+      label: "把责任推给供应商",
+      interaction: "single",
+      scoreKey: { resourceJudgment: -1, relationshipSense: -2, riskControl: 0 },
+      effects: {
+        stateDeltas: { "supplierRelation": -2, "mediaRelation": -1, Sentiment: -0.1 }
+      }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "start", delay_sec: 45 },
+  keySource: "placeholder-pending-sme"
+} as const;
+
 export const DEMO_EVENTS = [
   DEMO_EVENT,
   DEMO_EVENT_SUPPLIER,
   DEMO_EVENT_BLAME,
   DEMO_EVENT_RND_PROTEST,
-  DEMO_EVENT_PRICE_WAR
+  DEMO_EVENT_PRICE_WAR,
+  DEMO_EVENT_CRISIS
 ] as const;
 
 /**
@@ -294,7 +345,7 @@ export const DEMO_VERSION_CONFIG = {
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 6, tickSeconds: 5 },
   timeBands: DEMO_TIME_BANDS,
   initialState: {
-    business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },
+    business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1, Sentiment: 0.5 },
     org: {
       "trust.CMO": 0.5,
       "trust.CTO": 0.5,
