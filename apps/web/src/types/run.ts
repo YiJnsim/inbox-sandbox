@@ -28,7 +28,7 @@ export interface RunView {
   state: RunState;
 }
 
-export const DEMO_VERSION_ID = "demo-v1";
+export const DEMO_VERSION_ID = "demo-v2";
 
 export const ROLES = [
   { key: "CEO", name: "首席执行官 CEO", desc: "总揽全局，在部门博弈中做最终仲裁" },

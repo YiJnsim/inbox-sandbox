@@ -16,8 +16,8 @@ export interface MarketSnapshot {
 export const DEFAULT_MARKET: MarketConfig = { baseDemand: 1000, seasonality: 0.25, noise: 0.1, price: 0.5 };
 
 /** 确定性噪声：只依赖 (种子, tick)，不引入外部随机源，可复现。 */
-export function hashUnit(seed: string, tick: number): number {
-  const digest = crypto.createHash("sha256").update(`${seed}:${tick}`).digest();
+export function hashUnit(seed: string, key: string | number): number {
+  const digest = crypto.createHash("sha256").update(`${seed}:${key}`).digest();
   return digest.readUInt32BE(0) / 0x1_0000_0000;
 }
 

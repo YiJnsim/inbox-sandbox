@@ -99,9 +99,10 @@ describeDb("S3.6 事件引擎：按计划时刻投递、不重复", () => {
 
     await backdate(runId, 31);
     const third = await inbox(runId);
-    expect(third.body.items).toHaveLength(3);
+    expect(third.body.items).toHaveLength(4);
     expect(third.body.items[2].deliverySeq).toBe(3);
     expect(third.body.items[2].deliveredAtMs).toBe(30000);
+    expect(third.body.items[3].event_def_id).toBe("ev2_crisis");
   });
 
   it("重复刷新不会重复投递（每封只有一条记录）", async () => {
@@ -113,10 +114,10 @@ describeDb("S3.6 事件引擎：按计划时刻投递、不重复", () => {
     await request(app).get(`/api/runs/${runId}`).set("Cookie", cookie);
 
     const count = await prisma.delivery.count({ where: { runId } });
-    expect(count).toBe(3);
+    expect(count).toBe(4);
 
     const deliveredEvents = await prisma.runEvent.count({ where: { runId, kind: "delivered" } });
-    expect(deliveredEvents).toBe(3);
+    expect(deliveredEvents).toBe(4);
   });
 
   it("第二封可以正常作答（复用键表与状态效果）", async () => {
@@ -124,7 +125,7 @@ describeDb("S3.6 事件引擎：按计划时刻投递、不重复", () => {
     await backdate(runId, 16);
 
     const list = (await inbox(runId)).body.items;
-    const supplier = list.find((item: { event_def_id: string }) => item.event_def_id === "ev_demo_supplier");
+    const supplier = list.find((item: { event_def_id: string }) => item.event_def_id === "ev2_supplier");
     expect(supplier).toBeTruthy();
 
     const res = await request(app)

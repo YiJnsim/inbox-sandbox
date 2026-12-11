@@ -35,7 +35,7 @@ async function backdate(runId: string, seconds: number): Promise<void> {
 
 async function answerBudget(runId: string, optionId: string): Promise<request.Response> {
   const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-  const budget = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev_demo_budget");
+  const budget = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev2_budget");
   return request(app)
     .post(`/api/runs/${runId}/decisions`)
     .set("Cookie", cookie)
@@ -94,19 +94,19 @@ describeDb("S3.7 分支触发：选项 → 延时后续事件", () => {
 
     const scheduled = await prisma.scheduledTrigger.findMany({ where: { runId }, orderBy: { dueAtMs: "asc" } });
     expect(scheduled).toHaveLength(2);
-    expect(scheduled.map((item) => item.eventDefId)).toEqual(["ev_demo_rnd_protest", "ev_demo_price_war"]);
+    expect(scheduled.map((item) => item.eventDefId)).toEqual(["ev2_rnd_protest", "ev2_price_war"]);
     expect(scheduled[0]!.status).toBe("pending");
 
     await backdate(runId, 21);
     const at21 = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
     const ids21 = at21.body.items.map((item: { event_def_id: string }) => item.event_def_id);
-    expect(ids21).toContain("ev_demo_rnd_protest");
-    expect(ids21).not.toContain("ev_demo_price_war");
+    expect(ids21).toContain("ev2_rnd_protest");
+    expect(ids21).not.toContain("ev2_price_war");
 
     await backdate(runId, 41);
     const at41 = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
     const ids41 = at41.body.items.map((item: { event_def_id: string }) => item.event_def_id);
-    expect(ids41).toContain("ev_demo_price_war");
+    expect(ids41).toContain("ev2_price_war");
     expect(new Set(ids41).size).toBe(ids41.length);
 
     const delivered = await prisma.scheduledTrigger.findMany({ where: { runId } });
@@ -123,8 +123,8 @@ describeDb("S3.7 分支触发：选项 → 延时后续事件", () => {
     await backdate(runId, 41);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
     const ids = inbox.body.items.map((item: { event_def_id: string }) => item.event_def_id);
-    expect(ids).not.toContain("ev_demo_rnd_protest");
-    expect(ids).not.toContain("ev_demo_price_war");
+    expect(ids).not.toContain("ev2_rnd_protest");
+    expect(ids).not.toContain("ev2_price_war");
   });
 
   it("重复推进不会重复投递分支事件", async () => {
@@ -135,7 +135,7 @@ describeDb("S3.7 分支触发：选项 → 延时后续事件", () => {
     await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
     await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
 
-    const followUps = await prisma.delivery.count({ where: { runId, eventDefId: { in: ["ev_demo_rnd_protest", "ev_demo_price_war"] } } });
+    const followUps = await prisma.delivery.count({ where: { runId, eventDefId: { in: ["ev2_rnd_protest", "ev2_price_war"] } } });
     expect(followUps).toBe(2);
   });
 });

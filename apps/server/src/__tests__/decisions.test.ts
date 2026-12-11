@@ -227,6 +227,21 @@ describeDb("S2.2 作答与键表计分（契约 DecisionReceipt）", () => {
     expect(other.status).toBe(404);
   });
 
+  it("并发作答同一实例：只成功一次，状态只应用一次", async () => {
+    const runId = await startRun();
+    const item = (await inbox(runId)).body.items[0];
+    const payload = (optionId: string) => ({ delivery_id: item.delivery_id, interaction: "single", optionId });
+
+    const [a, b] = await Promise.all([
+      request(app).post(`/api/runs/${runId}/decisions`).set("Cookie", cookieA).set("Idempotency-Key", `race-a-${runId}`).send(payload("approve")),
+      request(app).post(`/api/runs/${runId}/decisions`).set("Cookie", cookieA).set("Idempotency-Key", `race-b-${runId}`).send(payload("reject"))
+    ]);
+
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await prisma.decision.count({ where: { runId } })).toBe(1);
+    expect(await prisma.stateSnapshot.count({ where: { runId } })).toBe(1);
+  });
+
   it("超时：超过作答时限返回 409 EXPIRED", async () => {
     const runId = await startRun();
     const item = (await inbox(runId)).body.items[0];

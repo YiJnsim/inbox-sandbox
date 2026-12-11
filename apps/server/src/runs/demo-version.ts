@@ -1,4 +1,4 @@
-export const DEMO_VERSION_ID = "demo-v1";
+export const DEMO_VERSION_ID = "demo-v2";
 export const DEMO_RULES_VERSION = "rules-v1";
 
 export interface TimeBand {
@@ -12,13 +12,14 @@ export const DEMO_TIME_BANDS: TimeBand[] = [
   { throughMs: null, score: 0.3 }
 ];
 
-export const DEMO_EVENT_ID = "ev_demo_budget";
+export const DEMO_EVENT_ID = "ev2_budget";
 export const DEMO_EVENT_IDS = [
-  "ev_demo_budget",
-  "ev_demo_supplier",
-  "ev_demo_blame",
-  "ev_demo_rnd_protest",
-  "ev_demo_price_war"
+  "ev2_budget",
+  "ev2_supplier",
+  "ev2_blame",
+  "ev2_rnd_protest",
+  "ev2_price_war",
+  "ev2_crisis"
 ];
 
 /**
@@ -50,8 +51,8 @@ export const DEMO_EVENT = {
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
       },
       followUpTriggers: [
-        { event_def_id: "ev_demo_rnd_protest", delay_sec: 20 },
-        { event_def_id: "ev_demo_price_war", delay_sec: 40 }
+        { event_def_id: "ev2_rnd_protest", delay_sec: 20 },
+        { event_def_id: "ev2_price_war", delay_sec: 40 }
       ]
     },
     {
@@ -83,7 +84,7 @@ export const DEMO_EVENT = {
 
 /** 第二条：15 秒后到达（OPS 供应商延期）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_SUPPLIER = {
-  event_def_id: "ev_demo_supplier",
+  event_def_id: "ev2_supplier",
   module: "OPS",
   kind: "decision",
   type: "normal",
@@ -131,7 +132,7 @@ export const DEMO_EVENT_SUPPLIER = {
 
 /** 第三条：30 秒后到达（RND 跨部门甩锅）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_BLAME = {
-  event_def_id: "ev_demo_blame",
+  event_def_id: "ev2_blame",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -182,7 +183,7 @@ export const DEMO_EVENT_BLAME = {
 
 /** 分支后续：批准预算后 20 秒（RND 抗议）。 */
 export const DEMO_EVENT_RND_PROTEST = {
-  event_def_id: "ev_demo_rnd_protest",
+  event_def_id: "ev2_rnd_protest",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -227,7 +228,7 @@ export const DEMO_EVENT_RND_PROTEST = {
 
 /** 分支后续：批准预算后 40 秒（竞品降价）。 */
 export const DEMO_EVENT_PRICE_WAR = {
-  event_def_id: "ev_demo_price_war",
+  event_def_id: "ev2_price_war",
   module: "MKT",
   kind: "decision",
   type: "normal",
@@ -269,7 +270,7 @@ export const DEMO_EVENT_PRICE_WAR = {
 
 /** 危机事件：45 秒弹窗（20% 通道的样本，配比抽样在 S4.4）。 */
 export const DEMO_EVENT_CRISIS = {
-  event_def_id: "ev_demo_crisis",
+  event_def_id: "ev2_crisis",
   module: "MKT",
   kind: "decision",
   type: "crisis",
@@ -313,7 +314,7 @@ export const DEMO_EVENT_CRISIS = {
     }
   ],
   responseWindowSec: 300,
-  trigger: { kind: "start", delay_sec: 45 },
+  trigger: { kind: "quarterCrisis" },
   keySource: "placeholder-pending-sme"
 } as const;
 
@@ -341,6 +342,8 @@ export const DEMO_VERSION_CONFIG = {
   market: { baseDemand: 1000, seasonality: 0.25, noise: 0.1, price: 0.5 },
   // 耦合系数（占位，待 SME 校准）：交付效率 = base × (1 − kf·平均摩擦) × (1 + km·运营士气)
   coupling: { base: 1, kf: 1.2, km: 0.3 },
+  // 每季危机概率（占位，待 SME 校准）；演示设为 1 便于验收
+  crisisProbability: 1,
   channelWeights: { key: 2, state: 2, time: 1 },
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 6, tickSeconds: 5 },
   timeBands: DEMO_TIME_BANDS,

@@ -24,7 +24,7 @@ const mockedPost = api.post as unknown as { mockResolvedValueOnce: (value: unkno
 
 const runFixture = {
   runId: "r1",
-  versionId: "demo-v1",
+  versionId: "demo-v2",
   roleKey: "CEO",
   status: "active" as const,
   clockConfig: { quarters: 4, tickUnit: "week" as const, ticksPerQuarter: 13, tickSeconds: 60 },
@@ -37,7 +37,7 @@ const runFixture = {
 
 const deliveryFixture = {
   delivery_id: "dl_1",
-  event_def_id: "ev_demo_budget",
+  event_def_id: "ev2_budget",
   deliverySeq: 1,
   module: "MKT",
   kind: "decision",
@@ -56,7 +56,7 @@ const deliveryFixture = {
 
 const crisisFixture = {
   delivery_id: "dl_crisis",
-  event_def_id: "ev_demo_crisis",
+  event_def_id: "ev2_crisis",
   deliverySeq: 6,
   module: "MKT",
   kind: "decision",
@@ -200,7 +200,7 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByText("run-ok")).toBeInTheDocument();
     expect((api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]).toEqual([
       "/runs",
-      { versionId: "demo-v1", roleKey: "CMO" }
+      { versionId: "demo-v2", roleKey: "CMO" }
     ]);
   });
 
@@ -465,6 +465,28 @@ describe("S1.1 学生端与收件箱", () => {
     const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
     expect(calls[0]?.[1]).toEqual({ delivery_id: "dl_crisis", interaction: "single", optionId: "recall" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("S3.8 危机提交失败时错误显示在弹窗内", async () => {
+    (api.get as unknown as { mockImplementation: (fn: (url: string) => Promise<unknown>) => void }).mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/inbox") ? { data: { items: [deliveryFixture, crisisFixture] } } : { data: runFixture })
+    );
+    (api.post as unknown as { mockRejectedValueOnce: (reason: unknown) => void }).mockRejectedValueOnce(new Error("network"));
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1/inbox"]}>
+        <Routes>
+          <Route path="/play/runs/:runId/inbox" element={<RunInboxPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /立即公开召回并道歉/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交应对" }));
+
+    expect(await within(dialog).findByText("操作失败，请稍后再试")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("S3.8 关闭危机弹窗后可从收件箱重新打开", async () => {

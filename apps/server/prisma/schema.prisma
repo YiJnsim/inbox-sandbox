@@ -72,6 +72,7 @@ model Run {
   decisions      Decision[]
   events         RunEvent[]
   scheduledTriggers ScheduledTrigger[]
+  expiredInstances ExpiredInstance[]
   idempotencyKeys IdempotencyKey[]
 
   @@map("run")
@@ -207,4 +208,17 @@ model ScheduledTrigger {
 
   @@unique([runId, sourceDeliveryId, eventDefId])
   @@map("scheduled_trigger")
+}
+model ExpiredInstance {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  deliveryId  String   @unique @map("delivery_id") @db.Uuid
+  keyScore    Float    @default(0) @map("key_score")
+  timeScore   Float    @map("time_score")
+  expiredAtMs Int      @map("expired_at_ms")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("expired_instance")
 }

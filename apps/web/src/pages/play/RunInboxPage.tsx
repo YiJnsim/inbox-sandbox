@@ -23,7 +23,7 @@ export default function RunInboxPage() {
   const [now, setNow] = useState<number>(() => Date.now());
   const [runView, setRunView] = useState<RunView | null>(null);
   const [decisions, setDecisions] = useState<DecisionRecord[]>([]);
-  const [crisisOpen, setCrisisOpen] = useState(false);
+  const [crisisId, setCrisisId] = useState<string | null>(null);
   const [crisisChoice, setCrisisChoice] = useState<string | null>(null);
   const seenCrisis = useRef<Set<string>>(new Set());
 
@@ -122,7 +122,7 @@ export default function RunInboxPage() {
         current.map((item) => (item.delivery_id === delivery.delivery_id ? { ...item, status: "answered" } : item))
       );
       if (fromCrisis) {
-        setCrisisOpen(false);
+        setCrisisId(null);
       }
     } catch (err) {
       setError(errorMessage(err));
@@ -137,16 +137,18 @@ export default function RunInboxPage() {
     await submit(selected, choice);
   }
 
-  const crisis = items.find((item) => item.type === "crisis" && item.status === "pending");
+  const pendingCrisis = items.find((item) => item.type === "crisis" && item.status === "pending");
+  const crisis = items.find((item) => item.delivery_id === crisisId) ?? null;
+  const crisisOpen = Boolean(crisis);
 
   // 危机自动弹窗：每条危机只自动弹一次；关闭后仍可在列表里重新打开
   useEffect(() => {
-    if (!crisis || !runView || runView.status === "finished") return;
-    if (seenCrisis.current.has(crisis.delivery_id)) return;
-    seenCrisis.current.add(crisis.delivery_id);
+    if (!pendingCrisis || !runView || runView.status === "finished") return;
+    if (seenCrisis.current.has(pendingCrisis.delivery_id)) return;
+    seenCrisis.current.add(pendingCrisis.delivery_id);
     setCrisisChoice(null);
-    setCrisisOpen(true);
-  }, [crisis, runView]);
+    setCrisisId(pendingCrisis.delivery_id);
+  }, [pendingCrisis, runView]);
 
   if (loading) {
     return <div className="flex h-full items-center justify-center text-sm text-slate-500">正在加载收件箱…</div>;
@@ -235,7 +237,7 @@ export default function RunInboxPage() {
                 type="button"
                 onClick={() => {
                   setCrisisChoice(null);
-                  setCrisisOpen(true);
+                  setCrisisId(selected.delivery_id);
                 }}
                 className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1 text-xs text-rose-300 transition hover:border-rose-400"
               >
@@ -357,8 +359,8 @@ export default function RunInboxPage() {
       </section>
 
       <Modal
-        open={crisisOpen && Boolean(crisis)}
-        onClose={() => setCrisisOpen(false)}
+        open={crisisOpen}
+        onClose={() => setCrisisId(null)}
         title="突发危机"
         footer={
           <div className="flex items-center justify-between gap-3">
@@ -412,6 +414,8 @@ export default function RunInboxPage() {
                 );
               })}
             </div>
+
+            {error ? <p className="text-sm text-rose-400">{error}</p> : null}
 
             <p className="text-xs text-slate-500">应对会影响媒体关系、舆情与预算；取消弹窗后可在收件箱里再次打开。</p>
           </div>

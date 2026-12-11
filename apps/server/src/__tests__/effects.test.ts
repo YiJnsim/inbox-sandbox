@@ -57,6 +57,14 @@ describe("S3.2 效果应用（纯函数）", () => {
     expect(next.business.BudgetPool).toBe(1000);
   });
 
+  it("花费未分配预算不得低于部门余额之和（不得透支）", () => {
+    const state = baseState();
+    state.business["budget.CMO"] = 900;
+    expect(() =>
+      applyEffects(state, { budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }] })
+    ).toThrow(BudgetInsufficientError);
+  });
+
   it("业务差量：份额加 0.1 且不越界", () => {
     const next = applyEffects(baseState(), { stateDeltas: { Share: 0.1 } });
     expect(next.business.Share).toBeCloseTo(0.3, 5);

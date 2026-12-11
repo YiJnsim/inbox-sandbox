@@ -48,6 +48,7 @@ interface VersionConfig {
   orgPointsToState?: Record<string, number>;
   market?: { baseDemand: number; seasonality: number; noise: number; price: number };
   coupling?: { base: number; kf: number; km: number };
+  crisisProbability?: number;
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
@@ -280,6 +281,10 @@ export function runsRouter(): Router {
         res.status(404).json({ error: { code: "DELIVERY_NOT_FOUND", message: "投递实例不存在" } });
         return;
       }
+      if (delivery.status === "expired") {
+        res.status(409).json({ error: { code: "EXPIRED", message: "该决策已超过作答时限" } });
+        return;
+      }
       if (delivery.status !== "pending") {
         res.status(409).json({ error: { code: "ALREADY_ANSWERED", message: "该决策已作答" } });
         return;
@@ -308,7 +313,8 @@ export function runsRouter(): Router {
       const timeScore = timeScoreFor(scoredLatencyMs, bands);
 
       try {
-        const decision = await prisma.$transaction(async (tx) => {
+        const decision = await runSerializable(() =>
+          prisma.$transaction(async (tx) => {
           const claimed = await tx.delivery.updateMany({
             where: { id: delivery.id, status: "pending" },
             data: { status: "answered" }
@@ -370,8 +376,9 @@ export function runsRouter(): Router {
             });
           }
 
-          return created;
-        });
+            return created;
+          }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+        );
 
         res.status(200).json(receiptOf(decision));
       } catch (error) {
@@ -510,6 +517,22 @@ export function runsRouter(): Router {
 }
 
 class AlreadyAnsweredError extends Error {}
+
+async function runSerializable<T>(operation: () => Promise<T>): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034" && attempt < 2) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
 
 function receiptOf(decision: {
   deliveryId: string;

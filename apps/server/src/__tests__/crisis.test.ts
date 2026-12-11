@@ -79,22 +79,26 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
 
   it("45 秒送达危机：type=crisis、channel=popup", async () => {
     const runId = await startRun();
-    await backdate(runId, 46);
+    await backdate(runId, 31);
 
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev_demo_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev2_crisis");
     expect(crisis).toBeTruthy();
     expect(crisis.type).toBe("crisis");
     expect(crisis.narrative.channel).toBe("popup");
     expect(crisis.status).toBe("pending");
-    expect(crisis.deliveredAtMs).toBe(45000);
+    expect(crisis.deliveredAtMs).toBe(30000);
+
+    const check = await prisma.runEvent.findFirst({ where: { runId, kind: "crisis_check" } });
+    expect(check).toBeTruthy();
+    expect((check!.payload as { hit: boolean }).hit).toBe(true);
   });
 
   it("公开召回：媒体关系与舆情上升、预算下降", async () => {
     const runId = await startRun();
-    await backdate(runId, 46);
+    await backdate(runId, 31);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev_demo_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev2_crisis");
 
     const res = await request(app)
       .post(`/api/runs/${runId}/decisions`)
@@ -115,11 +119,27 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
     expect(again.status).toBe(409);
   });
 
+  it("同键重试：取回原回执，不重复改状态", async () => {
+    const runId = await startRun();
+    await backdate(runId, 31);
+    const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev2_crisis");
+    const key = `replay-${runId}`;
+    const payload = { delivery_id: crisis.delivery_id, interaction: "single", optionId: "recall" };
+
+    const first = await request(app).post(`/api/runs/${runId}/decisions`).set("Cookie", cookie).set("Idempotency-Key", key).send(payload);
+    const second = await request(app).post(`/api/runs/${runId}/decisions`).set("Cookie", cookie).set("Idempotency-Key", key).send(payload);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+  });
+
   it("低调处理：舆情与媒体关系下降", async () => {
     const runId = await startRun();
-    await backdate(runId, 46);
+    await backdate(runId, 31);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev_demo_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev2_crisis");
 
     const res = await request(app)
       .post(`/api/runs/${runId}/decisions`)

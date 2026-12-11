@@ -56,7 +56,16 @@ function applyBudgetEffect(state: ValidState, effect: BudgetEffect): void {
       }
       state.business[key] = balance - effect.amount;
     }
+
+    // 公司未用预算不得低于各部门已分配余额之和（契约预算总量约束）
+    const departmentTotal = Object.entries(state.business)
+      .filter(([key]) => key.startsWith("budget."))
+      .reduce((sum, [, value]) => sum + value, 0);
+
     if (pool < effect.amount) throw new BudgetInsufficientError("公司可用预算不足");
+    if (pool - effect.amount < departmentTotal) {
+      throw new BudgetInsufficientError("公司未分配预算不足，不能透支部门余额");
+    }
     state.business.BudgetPool = pool - effect.amount;
     return;
   }
