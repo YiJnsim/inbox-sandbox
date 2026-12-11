@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
+import { getEnabledModules } from "../modules/config";
+import { ACTIVE_MODULE_IDS, isKnownModule } from "../modules/registry";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
 import { advanceRun } from "./advance";
 import { computeClock, type ClockSnapshot } from "./clock";
@@ -39,6 +41,7 @@ interface VersionClockConfig {
 }
 
 interface FrozenContext {
+  enabledModules?: string[];
   versionId: string;
   rulesVersion: string;
   roleKey: string;
@@ -189,12 +192,21 @@ export function runsRouter(): Router {
         org: { ...initialState.org }
       };
 
+      const enabledModules = await getEnabledModules(prisma, version.id);
+      const eventModules = await prisma.eventDef.findMany({ where: { versionId: version.id }, select: { module: true } });
+      const unknownModules = eventModules.map((item) => item.module).filter((module) => !isKnownModule(module));
+      if (unknownModules.length > 0) {
+        res.status(400).json({ error: { code: "INVALID_MODULE_CONFIG", message: "事件归属了未注册的模块" } });
+        return;
+      }
+
       const seed = generateSeed();
       const frozenContext: FrozenContext = {
         versionId: version.id,
         rulesVersion: RULES_VERSION,
         roleKey: parsed.data.roleKey,
         seed,
+        enabledModules,
         initialState: stateWithEff,
         config
       };

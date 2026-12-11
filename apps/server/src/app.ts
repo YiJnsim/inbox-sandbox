@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { authRouter } from "./auth/router";
 import { config } from "./config";
+import { modulesRouter } from "./modules/router";
 import { runsRouter } from "./runs/router";
 import { StateInvalidError } from "./runs/state-schema";
 
@@ -26,6 +27,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   app.use("/api/auth", authRouter());
   app.use("/api/runs", runsRouter());
+  app.use("/api/modules", modulesRouter());
 
   // /api 下未命中的路径必须 404，不能被前端页面兜底吞掉
   app.use("/api", (_req, res) => {

@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient, type Run } from "@prisma/client";
 
 import { computeClock, type ClockConfig, type ClockSnapshot } from "./clock";
 import { DEFAULT_COUPLING, deliveryEffFor, type CouplingConfig } from "./coupling";
+import { ACTIVE_MODULE_IDS } from "../modules/registry";
 import { DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
 import { DEFAULT_MARKET, demandFor, hashUnit, revenueFor, type MarketConfig, type MarketSnapshot } from "./market";
 import { parseStateOrThrow } from "./state-schema";
@@ -40,6 +41,8 @@ export async function advanceRun(
           const coupling = config.coupling ?? DEFAULT_COUPLING;
           const ticksPerQuarter = Math.max(1, config.clock.ticksPerQuarter);
           const totalMs = clock.totalTicks * clock.tickMs;
+          const context = fresh.frozenContext as { enabledModules?: string[] } | null;
+          const enabledModules = new Set(context?.enabledModules ?? ACTIVE_MODULE_IDS);
           const lowestTimeScore = (config.timeBands ?? DEMO_TIME_BANDS).at(-1)?.score ?? 0;
 
           const tickAdvanced = clock.tick > fresh.currentTick;
@@ -102,7 +105,12 @@ export async function advanceRun(
               const triggerKind = trigger?.kind ?? "start";
               return { eventDef, triggerKind, delayMs: Math.max(0, trigger?.delay_sec ?? 0) * 1000 };
             })
-            .filter((item) => item.triggerKind === "start" && item.delayMs <= clock.elapsedMs)
+            .filter(
+              (item) =>
+                item.triggerKind === "start" &&
+                item.delayMs <= clock.elapsedMs &&
+                enabledModules.has(item.eventDef.module)
+            )
             .sort((a, b) => a.delayMs - b.delayMs || a.eventDef.id.localeCompare(b.eventDef.id));
 
           for (const { eventDef, delayMs } of dueEvents) {
@@ -136,7 +144,7 @@ export async function advanceRun(
             const trigger = eventDef.trigger as { kind?: string } | null;
             return trigger?.kind === "quarterCrisis";
           });
-          if (crisisDef) {
+          if (crisisDef && enabledModules.has(crisisDef.module)) {
             const checks = await tx.runEvent.findMany({ where: { runId: fresh.id, kind: "crisis_check" } });
             const checkedQuarters = new Set(
               checks.map((check) => (check.payload as { quarter?: number } | null)?.quarter).filter(Boolean)
@@ -195,7 +203,7 @@ export async function advanceRun(
 
           for (const scheduled of dueScheduled) {
             const eventDef = eventDefs.find((item) => item.id === scheduled.eventDefId);
-            if (!eventDef) {
+            if (!eventDef || !enabledModules.has(eventDef.module)) {
               await tx.scheduledTrigger.update({ where: { id: scheduled.id }, data: { status: "cancelled" } });
               continue;
             }

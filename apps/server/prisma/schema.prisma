@@ -44,6 +44,7 @@ model SimVersion {
 
   runs      Run[]
   eventDefs EventDef[]
+  moduleConfig VersionModuleConfig?
 
   @@map("sim_version")
 }
@@ -222,4 +223,13 @@ model ExpiredInstance {
   run Run @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@map("expired_instance")
+}
+model VersionModuleConfig {
+  versionId      String   @id @map("version_id")
+  enabledModules String[] @map("enabled_modules")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  version SimVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("version_module_config")
 }

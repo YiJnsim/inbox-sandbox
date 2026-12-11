@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./lib/api", () => ({
   api: {
     get: vi.fn().mockRejectedValue(new Error("not logged in")),
-    post: vi.fn()
+    post: vi.fn(),
+    put: vi.fn()
   },
   errorMessage: () => "操作失败，请稍后再试"
 }));
@@ -13,6 +14,7 @@ vi.mock("./lib/api", () => ({
 import App from "./App";
 import { api } from "./lib/api";
 import ReportPage from "./pages/play/ReportPage";
+import AuthorHomePage from "./pages/author/AuthorHomePage";
 import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
 import StartPage from "./pages/play/StartPage";
@@ -531,6 +533,44 @@ describe("S1.1 学生端与收件箱", () => {
       const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
       expect(calls[0]?.[0]).toBe("/runs/r1/replay");
     });
+  });
+
+  it("S4.1 教师端模块开关：取消 MKT 并保存", async () => {
+    const modules = [
+      { id: "MKT", name: "市场", status: "active" },
+      { id: "OPS", name: "运营", status: "active" },
+      { id: "RND", name: "研发", status: "active" },
+      { id: "HR", name: "人力", status: "active" },
+      { id: "FIN", name: "财务", status: "locked", reservedInterfaces: { stateVars: [], operations: [], events: [] } }
+    ];
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: { enabledModules: ["MKT", "OPS", "RND", "HR"], modules }
+    });
+    (api.put as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: { enabledModules: ["OPS", "RND", "HR"] }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/author"]}>
+        <Routes>
+          <Route path="/author" element={<AuthorHomePage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const mkt = await screen.findByRole("checkbox", { name: /市场/ });
+    expect(mkt).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /财务/ })).toBeDisabled();
+
+    fireEvent.click(mkt);
+    fireEvent.click(screen.getByRole("button", { name: "保存模块配置" }));
+
+    await waitFor(() => {
+      const calls = (api.put as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+      expect(calls[0]?.[0]).toBe("/modules/author/demo-v2");
+      expect(calls[0]?.[1]).toEqual({ enabledModules: ["OPS", "RND", "HR"] });
+    });
+    expect(await screen.findByText("已保存。新开对局将按此配置生效。")).toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
