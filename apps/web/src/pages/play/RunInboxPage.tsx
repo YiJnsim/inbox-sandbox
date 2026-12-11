@@ -278,6 +278,10 @@ export default function RunInboxPage() {
                     </dd>
                     <dt className="text-slate-500">可用预算（万）</dt>
                     <dd className="text-slate-100 tabular-nums">{receipt.newState.business.BudgetPool ?? 0}</dd>
+                    <dt className="text-slate-500">研发 ↔ 运营 摩擦</dt>
+                    <dd className="text-slate-100 tabular-nums">
+                      {(receipt.newState.org["friction.RND.OPS"] ?? 0).toFixed(2)}
+                    </dd>
                   </dl>
                 </div>
                 <p className="mt-3 text-xs text-slate-500">计分以服务端送达起算，客户端计时仅供参考。</p>

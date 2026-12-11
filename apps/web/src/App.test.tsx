@@ -62,7 +62,7 @@ const receiptFixture = {
   scoredLatencyMs: 12000,
   keyScore: 0.8,
   timeScore: 1,
-  newState: { business: { BudgetPool: 800 }, org: { "trust.CMO": 0.7 } }
+  newState: { business: { BudgetPool: 800 }, org: { "trust.CMO": 0.7, "friction.RND.OPS": 0.4 } }
 };
 
 const reportFixture = {
@@ -320,6 +320,7 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByText("该决策已作答，不可重复提交。")).toBeInTheDocument();
     expect(screen.getByLabelText("状态变化")).toHaveTextContent("0.70");
     expect(screen.getByLabelText("状态变化")).toHaveTextContent("800");
+    expect(screen.getByLabelText("状态变化")).toHaveTextContent("0.40");
 
     const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
     expect(calls[0]?.[0]).toBe("/runs/r1/decisions");

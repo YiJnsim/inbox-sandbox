@@ -93,7 +93,9 @@ describeDb("S2.1 开局：POST /api/runs（契约 RunView）", () => {
     expect(res.body.clock.tick).toBe(0);
     expect(res.body.clock.nextTickAtMs).toBe(config.clock.tickSeconds * 1000);
     expect(res.body.clock.quarterEndsAtMs).toBe(config.clock.ticksPerQuarter * config.clock.tickSeconds * 1000);
-    expect(res.body.state).toEqual(config.initialState);
+    expect(res.body.state.org).toEqual(config.initialState.org);
+    expect(res.body.state.business.BudgetPool).toBe(1000);
+    expect(res.body.state.business.DeliveryEff).toBeCloseTo(0.8968, 3);
 
     const orgValues = Object.values(res.body.state.org as Record<string, number>);
     expect(orgValues.length).toBeGreaterThan(0);

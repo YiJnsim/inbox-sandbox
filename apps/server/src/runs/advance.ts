@@ -1,12 +1,14 @@
 import { Prisma, type PrismaClient, type Run } from "@prisma/client";
 
 import { computeClock, type ClockConfig, type ClockSnapshot } from "./clock";
+import { DEFAULT_COUPLING, deliveryEffFor, type CouplingConfig } from "./coupling";
 import { DEFAULT_MARKET, demandFor, revenueFor, type MarketConfig, type MarketSnapshot } from "./market";
 import { parseStateOrThrow } from "./state-schema";
 
 export interface AdvanceConfig {
   clock: ClockConfig;
   market?: MarketConfig;
+  coupling?: CouplingConfig;
 }
 
 /**
@@ -33,6 +35,7 @@ export async function advanceRun(
       }
 
       const marketConfig = config.market ?? DEFAULT_MARKET;
+      const coupling = config.coupling ?? DEFAULT_COUPLING;
       const ticksPerQuarter = Math.max(1, config.clock.ticksPerQuarter);
 
       const stateRow = await tx.runState.findUnique({ where: { runId: fresh.id } });
@@ -47,6 +50,12 @@ export async function advanceRun(
 
       for (let tick = fresh.currentTick + 1; tick <= freshClock.tick; tick += 1) {
         const quarter = Math.min(Math.floor((tick - 1) / ticksPerQuarter) + 1, config.clock.quarters);
+
+        // 交付效率按季冻结：第 1 季用开局值，之后每个财季开始时用当时的组织状态重算（跨季滞后）
+        if (tick > 1 && (tick - 1) % ticksPerQuarter === 0) {
+          state.business.DeliveryEff = deliveryEffFor(state, coupling);
+        }
+
         const demand = demandFor(fresh.seed, tick, marketConfig, ticksPerQuarter);
         const revenue = revenueFor(demand, state, marketConfig.price);
 

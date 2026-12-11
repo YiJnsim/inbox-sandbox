@@ -39,6 +39,7 @@ export const DEMO_EVENT = {
       scoreKey: { resourceJudgment: 1, relationshipSense: 2, riskControl: -1 },
       effects: {
         stateDeltas: { "trust.CMO": 2 },
+        frictionEffects: { "friction.RND.OPS": 2 },
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
       }
     },
@@ -47,7 +48,10 @@ export const DEMO_EVENT = {
       label: "驳回，保住研发预算",
       interaction: "single",
       scoreKey: { resourceJudgment: -1, relationshipSense: -2, riskControl: 1 },
-      effects: { stateDeltas: { "trust.CMO": -1 } }
+      effects: {
+        stateDeltas: { "trust.CMO": -1 },
+        frictionEffects: { "friction.RND.OPS": -1 }
+      }
     },
     {
       id: "half",
@@ -56,6 +60,7 @@ export const DEMO_EVENT = {
       scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 1 },
       effects: {
         stateDeltas: { "trust.CMO": 0 },
+        frictionEffects: { "friction.RND.OPS": 1 },
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 100 }]
       }
     }
@@ -77,6 +82,8 @@ export const DEMO_VERSION_CONFIG = {
   orgPointsToState: { default: 0.1 } as Record<string, number>,
   // 市场参数（占位，待 SME 校准）：基准需求 1000 件/tick，季节波动 ±25%，确定性噪声 ±10%，单价 0.5 万元/件
   market: { baseDemand: 1000, seasonality: 0.25, noise: 0.1, price: 0.5 },
+  // 耦合系数（占位，待 SME 校准）：交付效率 = base × (1 − kf·平均摩擦) × (1 + km·运营士气)
+  coupling: { base: 1, kf: 1.2, km: 0.3 },
   channelWeights: { key: 2, state: 2, time: 1 },
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 6, tickSeconds: 5 },
   timeBands: DEMO_TIME_BANDS,

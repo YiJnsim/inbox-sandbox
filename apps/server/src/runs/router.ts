@@ -8,6 +8,7 @@ import { prisma } from "../db";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
 import { advanceRun } from "./advance";
 import { computeClock, type ClockSnapshot } from "./clock";
+import { DEFAULT_COUPLING, deliveryEffFor } from "./coupling";
 import { applyEffects, BudgetInsufficientError, EffectsInvalidError, type Effects } from "./effects";
 import { normalizeKeyScore, rawKeyScore, timeScoreFor } from "./scoring";
 import { parseStateOrThrow } from "./state-schema";
@@ -46,6 +47,7 @@ interface VersionConfig {
   channelWeights?: { key: number; state: number; time: number };
   orgPointsToState?: Record<string, number>;
   market?: { baseDemand: number; seasonality: number; noise: number; price: number };
+  coupling?: { base: number; kf: number; km: number };
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
@@ -156,6 +158,16 @@ export function runsRouter(): Router {
 
       const user = res.locals.user as { id: string };
 
+      const initialState = config.initialState as unknown as {
+        business: Record<string, number>;
+        org: Record<string, number>;
+      };
+      const coupling = config.coupling ?? DEFAULT_COUPLING;
+      const stateWithEff = {
+        business: { ...initialState.business, DeliveryEff: deliveryEffFor(initialState, coupling) },
+        org: { ...initialState.org }
+      };
+
       const run = await prisma.run.create({
         data: {
           versionId: version.id,
@@ -164,7 +176,7 @@ export function runsRouter(): Router {
           seed: generateSeed(),
           rulesVersion: RULES_VERSION,
           market: { demand: 0, lastTick: 0, lastRevenue: 0 } as unknown as Prisma.InputJsonValue,
-          state: { create: { state: config.initialState as unknown as Prisma.InputJsonValue } }
+          state: { create: { state: stateWithEff as unknown as Prisma.InputJsonValue } }
         },
         include: { state: true }
       });
