@@ -41,9 +41,13 @@ export async function advanceRun(
           const coupling = config.coupling ?? DEFAULT_COUPLING;
           const ticksPerQuarter = Math.max(1, config.clock.ticksPerQuarter);
           const totalMs = clock.totalTicks * clock.tickMs;
-          const context = fresh.frozenContext as { enabledModules?: string[]; plan?: string[] | null } | null;
+          const context = fresh.frozenContext as {
+            enabledModules?: string[];
+            plan?: { ids: string[]; deviation: unknown } | null;
+          } | null;
           const enabledModules = new Set(context?.enabledModules ?? ACTIVE_MODULE_IDS);
-          const plan = Array.isArray(context?.plan) ? new Set(context.plan) : null;
+          const planIds = Array.isArray(context?.plan?.ids) ? new Set(context.plan!.ids) : null;
+
           const lowestTimeScore = (config.timeBands ?? DEMO_TIME_BANDS).at(-1)?.score ?? 0;
 
           const tickAdvanced = clock.tick > fresh.currentTick;
@@ -91,6 +95,12 @@ export async function advanceRun(
           }
 
           const eventDefs = await tx.eventDef.findMany({ where: { versionId: fresh.versionId } });
+
+          // deck 事件没有契约内延迟：由服务端按库内顺序给稳定档位（45s 起，每档 10s）
+          const deckDefs = eventDefs
+            .filter((eventDef) => (eventDef.trigger as { kind?: string } | null)?.kind === "deck")
+            .sort((a, b) => a.id.localeCompare(b.id));
+          const deckAtMs = new Map(deckDefs.map((eventDef, index) => [eventDef.id, 45_000 + index * 10_000]));
           const existingDeliveries = await tx.delivery.findMany({
             where: { runId: fresh.id },
             select: { eventDefId: true, deliverySeq: true }
@@ -104,13 +114,17 @@ export async function advanceRun(
             .map((eventDef) => {
               const trigger = eventDef.trigger as { kind?: string; delay_sec?: number } | null;
               const triggerKind = trigger?.kind ?? "start";
-              return { eventDef, triggerKind, delayMs: Math.max(0, trigger?.delay_sec ?? 0) * 1000 };
+              const delayMs =
+                triggerKind === "deck"
+                  ? (deckAtMs.get(eventDef.id) ?? 45_000)
+                  : Math.max(0, trigger?.delay_sec ?? 0) * 1000;
+              return { eventDef, triggerKind, delayMs };
             })
             .filter((item) => {
-              if (item.triggerKind !== "start" && item.triggerKind !== "pool") return false;
+              if (item.triggerKind !== "start" && item.triggerKind !== "deck") return false;
               if (item.delayMs > clock.elapsedMs) return false;
               if (!enabledModules.has(item.eventDef.module)) return false;
-              if (plan) return plan.has(item.eventDef.id);
+              if (planIds) return planIds.has(item.eventDef.id);
               return item.triggerKind === "start";
             })
             .sort((a, b) => a.delayMs - b.delayMs || a.eventDef.id.localeCompare(b.eventDef.id));
@@ -146,7 +160,7 @@ export async function advanceRun(
             const trigger = eventDef.trigger as { kind?: string } | null;
             return trigger?.kind === "quarterCrisis";
           });
-          if (crisisDef && enabledModules.has(crisisDef.module) && (!plan || plan.has(crisisDef.id))) {
+          if (crisisDef && enabledModules.has(crisisDef.module) && (!planIds || planIds.has(crisisDef.id))) {
             const checks = await tx.runEvent.findMany({ where: { runId: fresh.id, kind: "crisis_check" } });
             const checkedQuarters = new Set(
               checks.map((check) => (check.payload as { quarter?: number } | null)?.quarter).filter(Boolean)
@@ -262,6 +276,21 @@ export async function advanceRun(
             deliveredAny = true;
           }
 
+          // 配比计划与偏离日志（计划在开局冻结，投递严格按计划）
+          if (context?.plan) {
+            const existingPlan = await tx.runEvent.findFirst({ where: { runId: fresh.id, kind: "mix_plan" } });
+            if (!existingPlan) {
+              events.push({
+                runId: fresh.id,
+                seq: (seq += 1),
+                kind: "mix_plan",
+                tick: clock.tick,
+                quarter: clock.quarter,
+                payload: { ids: context.plan.ids, deviation: context.plan.deviation } as Prisma.InputJsonValue
+              });
+            }
+          }
+
           let status = fresh.status;
           const newlyFinished = clock.finished && fresh.status !== "finished";
           if (newlyFinished) {
@@ -306,6 +335,23 @@ export async function advanceRun(
                   : fresh.finishedAt
             }
           });
+
+          // 实际投递与计划对齐：结束前计划内未投递的事件记为偏离
+          if (status === "finished" && context?.plan) {
+            const deliveredRows = await tx.delivery.findMany({ where: { runId: fresh.id }, select: { eventDefId: true } });
+            const deliveredIds = new Set(deliveredRows.map((row) => row.eventDefId));
+            const missing = context.plan.ids.filter((id) => !deliveredIds.has(id));
+            if (missing.length > 0) {
+              events.push({
+                runId: fresh.id,
+                seq: (seq += 1),
+                kind: "mix_deviation",
+                tick: clock.tick,
+                quarter: clock.quarter,
+                payload: { planned: context.plan.ids, missing }
+              });
+            }
+          }
 
           // 结束时把所有未答实例标记过期（低分记录由下一次读取补齐）
           if (status === "finished") {

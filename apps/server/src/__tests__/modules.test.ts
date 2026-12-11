@@ -108,15 +108,15 @@ describeDb("S4.1 模块注册表与赛前开关", () => {
     await backdate(mutedRunId, 31);
     const muted = await request(app).get(`/api/runs/${mutedRunId}/inbox`).set("Cookie", cookie);
     const mutedIds = muted.body.items.map((item: { event_def_id: string }) => item.event_def_id);
-    expect(mutedIds).toEqual(["mt_ev3_supplier", "mt_ev3_blame"]);
+    expect(mutedIds).toEqual(["mt_ev4_supplier", "mt_ev4_blame"]);
 
     expect((await setModules(["MKT", "OPS", "RND", "HR"])).status).toBe(200);
     const fullRunId = await startRun();
     await backdate(fullRunId, 31);
     const full = await request(app).get(`/api/runs/${fullRunId}/inbox`).set("Cookie", cookie);
     const fullIds = full.body.items.map((item: { event_def_id: string }) => item.event_def_id);
-    expect(fullIds).toContain("mt_ev3_budget");
-    expect(fullIds).toContain("mt_ev3_crisis");
+    expect(fullIds).toContain("mt_ev4_budget");
+    expect(fullIds).toContain("mt_ev4_crisis");
     expect(fullIds).toHaveLength(4);
   });
 
@@ -131,8 +131,8 @@ describeDb("S4.1 模块注册表与赛前开关", () => {
     await backdate(replay.body.runId, 31);
     const inbox = await request(app).get(`/api/runs/${replay.body.runId}/inbox`).set("Cookie", cookie);
     expect(inbox.body.items.map((item: { event_def_id: string }) => item.event_def_id)).toEqual([
-      "mt_ev3_supplier",
-      "mt_ev3_blame"
+      "mt_ev4_supplier",
+      "mt_ev4_blame"
     ]);
   });
 

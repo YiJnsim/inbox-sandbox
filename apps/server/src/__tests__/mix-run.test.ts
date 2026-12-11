@@ -94,20 +94,37 @@ describeDb("S4.4 配比落地：0% 不出危机，20% 出危机", () => {
     expect((await setMix({ enabled: true, eventsPerRun: 5, macroShare: 0 })).status).toBe(200);
     const runId = await startRun();
     const ids = await idsAt(runId, 31);
-    expect(ids).toEqual([`${PREFIX}ev3_budget`, `${PREFIX}ev3_supplier`, `${PREFIX}ev3_blame`]);
+    expect(ids).toEqual([`${PREFIX}ev4_budget`, `${PREFIX}ev4_supplier`, `${PREFIX}ev4_blame`]);
   });
 
   it("20%：31 秒内出现危机；40% 时宏观事件也入选", async () => {
     expect((await setMix({ enabled: true, eventsPerRun: 5, macroShare: 0.2 })).status).toBe(200);
     const runId = await startRun();
     const ids = await idsAt(runId, 31);
-    expect(ids).toContain(`${PREFIX}ev3_crisis`);
+    expect(ids).toContain(`${PREFIX}ev4_crisis`);
 
     expect((await setMix({ enabled: true, eventsPerRun: 5, macroShare: 0.4 })).status).toBe(200);
     const runId2 = await startRun();
     const ids2 = await idsAt(runId2, 61);
-    expect(ids2).toContain(`${PREFIX}ev3_crisis`);
-    expect(ids2).toContain(`${PREFIX}ev3_macro`);
+    expect(ids2).toContain(`${PREFIX}ev4_crisis`);
+    expect(ids2).toContain(`${PREFIX}ev4_macro`);
+  });
+
+  it("宏观事件可正常作答（不再 500）", async () => {
+    expect((await setMix({ enabled: true, eventsPerRun: 5, macroShare: 0.4 })).status).toBe(200);
+    const runId = await startRun();
+    await idsAt(runId, 61);
+    const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
+    const macro = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === `${PREFIX}ev4_macro`);
+    expect(macro).toBeTruthy();
+
+    const res = await request(app)
+      .post(`/api/runs/${runId}/decisions`)
+      .set("Cookie", cookie)
+      .set("Idempotency-Key", `macro-${runId}`)
+      .send({ delivery_id: macro.delivery_id, interaction: "single", optionId: "stock_up" });
+    expect(res.status).toBe(200);
+    expect(res.body.newState.business.BudgetPool).toBe(940);
   });
 
   it("关闭配比：不抽样，危机照常按季度模板投递", async () => {
@@ -115,10 +132,10 @@ describeDb("S4.4 配比落地：0% 不出危机，20% 出危机", () => {
     const runId = await startRun();
     const ids = await idsAt(runId, 31);
     expect(ids).toEqual([
-      `${PREFIX}ev3_budget`,
-      `${PREFIX}ev3_supplier`,
-      `${PREFIX}ev3_blame`,
-      `${PREFIX}ev3_crisis`
+      `${PREFIX}ev4_budget`,
+      `${PREFIX}ev4_supplier`,
+      `${PREFIX}ev4_blame`,
+      `${PREFIX}ev4_crisis`
     ]);
   });
 });

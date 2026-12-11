@@ -1,4 +1,4 @@
-export const DEMO_VERSION_ID = "demo-v3";
+export const DEMO_VERSION_ID = "demo-v4";
 export const DEMO_RULES_VERSION = "rules-v1";
 
 export interface TimeBand {
@@ -12,16 +12,18 @@ export const DEMO_TIME_BANDS: TimeBand[] = [
   { throughMs: null, score: 0.3 }
 ];
 
-export const DEMO_EVENT_ID = "ev3_budget";
+export const DEMO_EVENT_ID = "ev4_budget";
 export const DEMO_EVENT_IDS = [
-  "ev3_budget",
-  "ev3_supplier",
-  "ev3_blame",
-  "ev3_rnd_protest",
-  "ev3_price_war",
-  "ev3_crisis",
-  "ev3_hr_freeze",
-  "ev3_macro"
+  "ev4_budget",
+  "ev4_supplier",
+  "ev4_blame",
+  "ev4_rnd_protest",
+  "ev4_price_war",
+  "ev4_crisis",
+  "ev4_hr_freeze",
+  "ev4_macro",
+  "ev4_sales_exodus",
+  "ev4_supplier_switch"
 ];
 
 /** 默认事件配比：每局 5 个事件，其中 20% 为宏观/危机。 */
@@ -56,8 +58,8 @@ export const DEMO_EVENT = {
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
       },
       followUpTriggers: [
-        { event_def_id: "ev3_rnd_protest", delay_sec: 20 },
-        { event_def_id: "ev3_price_war", delay_sec: 40 }
+        { event_def_id: "ev4_rnd_protest", delay_sec: 20 },
+        { event_def_id: "ev4_price_war", delay_sec: 40 }
       ]
     },
     {
@@ -89,7 +91,7 @@ export const DEMO_EVENT = {
 
 /** 第二条：15 秒后到达（OPS 供应商延期）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_SUPPLIER = {
-  event_def_id: "ev3_supplier",
+  event_def_id: "ev4_supplier",
   module: "OPS",
   kind: "decision",
   type: "normal",
@@ -137,7 +139,7 @@ export const DEMO_EVENT_SUPPLIER = {
 
 /** 第三条：30 秒后到达（RND 跨部门甩锅）。键值与效果均为占位，待 SME 校准。 */
 export const DEMO_EVENT_BLAME = {
-  event_def_id: "ev3_blame",
+  event_def_id: "ev4_blame",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -188,7 +190,7 @@ export const DEMO_EVENT_BLAME = {
 
 /** 分支后续：批准预算后 20 秒（RND 抗议）。 */
 export const DEMO_EVENT_RND_PROTEST = {
-  event_def_id: "ev3_rnd_protest",
+  event_def_id: "ev4_rnd_protest",
   module: "RND",
   kind: "decision",
   type: "normal",
@@ -233,7 +235,7 @@ export const DEMO_EVENT_RND_PROTEST = {
 
 /** 分支后续：批准预算后 40 秒（竞品降价）。 */
 export const DEMO_EVENT_PRICE_WAR = {
-  event_def_id: "ev3_price_war",
+  event_def_id: "ev4_price_war",
   module: "MKT",
   kind: "decision",
   type: "normal",
@@ -275,7 +277,7 @@ export const DEMO_EVENT_PRICE_WAR = {
 
 /** 危机事件：45 秒弹窗（20% 通道的样本，配比抽样在 S4.4）。 */
 export const DEMO_EVENT_CRISIS = {
-  event_def_id: "ev3_crisis",
+  event_def_id: "ev4_crisis",
   module: "MKT",
   kind: "decision",
   type: "crisis",
@@ -325,7 +327,7 @@ export const DEMO_EVENT_CRISIS = {
 
 /** 事件库补充：内部事件（HR），仅参与配比抽样。 */
 export const DEMO_EVENT_HR_FREEZE = {
-  event_def_id: "ev3_hr_freeze",
+  event_def_id: "ev4_hr_freeze",
   module: "HR",
   kind: "decision",
   type: "normal",
@@ -361,13 +363,13 @@ export const DEMO_EVENT_HR_FREEZE = {
     }
   ],
   responseWindowSec: 300,
-  trigger: { kind: "pool", delay_sec: 50 },
+  trigger: { kind: "deck" },
   keySource: "placeholder-pending-sme"
 } as const;
 
 /** 事件库补充：宏观事件，仅参与配比抽样。 */
 export const DEMO_EVENT_MACRO = {
-  event_def_id: "ev3_macro",
+  event_def_id: "ev4_macro",
   module: "MKT",
   kind: "decision",
   type: "macro",
@@ -392,10 +394,7 @@ export const DEMO_EVENT_MACRO = {
       label: "囤三个月库存",
       interaction: "single",
       scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: 1 },
-      effects: {
-        stateDeltas: { Cost: 60 },
-        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 60 }]
-      }
+      effects: { budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 60 }] }
     },
     {
       id: "absorb",
@@ -406,7 +405,95 @@ export const DEMO_EVENT_MACRO = {
     }
   ],
   responseWindowSec: 300,
-  trigger: { kind: "pool", delay_sec: 60 },
+  trigger: { kind: "deck" },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+/** 事件库补充：内部事件 2（仅参与配比抽样）。 */
+export const DEMO_EVENT_SALES_EXODUS = {
+  event_def_id: "ev4_sales_exodus",
+  module: "HR",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "CHRO",
+    channel: "email",
+    subject: "销售团队三人同时提离职",
+    body: "老板：华东销售三位骨干同一周提了离职，听说被竞品整组挖走。客户交接还没做完，需要您决定留人方案。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "retain_package",
+      label: "加薪留人（预算 40 万）",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 2, riskControl: 0 },
+      effects: {
+        stateDeltas: { "morale.MKT": 1, retention: 1 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 40 }]
+      }
+    },
+    {
+      id: "let_go",
+      label: "放行，加速交接",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: -1, riskControl: 1 },
+      effects: { stateDeltas: { "morale.MKT": -1, "trust.CMO": -1 } }
+    },
+    {
+      id: "counter_offer",
+      label: "只留一人，其余放行",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 0 },
+      effects: { stateDeltas: { retention: 1, "trust.CMO": -1 } }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "deck" },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+/** 事件库补充：内部事件 3（仅参与配比抽样）。 */
+export const DEMO_EVENT_SUPPLIER_SWITCH = {
+  event_def_id: "ev4_supplier_switch",
+  module: "OPS",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "COO",
+    channel: "email",
+    subject: "备用供应商要求涨价 6%",
+    body: "老板：主供应商交期不稳，备用供应商愿意接单但要求涨价 6%。是否切换，需要您权衡成本与交付。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "switch",
+      label: "切换备用供应商",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: 1 },
+      effects: { stateDeltas: { DeliveryEff: 0.05, supplierRelation: 1 } }
+    },
+    {
+      id: "stay",
+      label: "维持原供应商",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: 1, riskControl: 0 },
+      effects: { stateDeltas: { supplierRelation: 1 } }
+    },
+    {
+      id: "split",
+      label: "双源并行，各占一半",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 1 },
+      effects: {
+        stateDeltas: { DeliveryEff: 0.03 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 30 }]
+      }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "deck" },
   keySource: "placeholder-pending-sme"
 } as const;
 
@@ -418,7 +505,9 @@ export const DEMO_EVENTS = [
   DEMO_EVENT_PRICE_WAR,
   DEMO_EVENT_CRISIS,
   DEMO_EVENT_HR_FREEZE,
-  DEMO_EVENT_MACRO
+  DEMO_EVENT_MACRO,
+  DEMO_EVENT_SALES_EXODUS,
+  DEMO_EVENT_SUPPLIER_SWITCH
 ] as const;
 
 /**

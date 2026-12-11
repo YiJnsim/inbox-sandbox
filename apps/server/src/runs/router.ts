@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
 import { getEnabledModules, getEventMix, getOrgConfig } from "../modules/config";
-import { buildEventPlan, type EventMix } from "./event-mix";
+import { buildEventPlan, type EventMix, type EventPlan } from "./event-mix";
 import { applyOrgInitial, normalizeOrgConfig, ownerLabels, type OrgConfig } from "../modules/org-config";
 import { isFinModule } from "../modules/fin-reserved";
 import { ACTIVE_MODULE_IDS, isKnownModule } from "../modules/registry";
@@ -47,7 +47,7 @@ interface FrozenContext {
   enabledModules?: string[];
   org?: OrgConfig;
   eventMix?: EventMix;
-  plan?: string[] | null;
+  plan?: EventPlan | null;
   versionId: string;
   rulesVersion: string;
   roleKey: string;
@@ -206,7 +206,8 @@ export function runsRouter(): Router {
       const enabledModules = await getEnabledModules(prisma, version.id);
       const eventDefs = await prisma.eventDef.findMany({ where: { versionId: version.id } });
       const eventMix = await getEventMix(prisma, version.id);
-      const plan = buildEventPlan(eventDefs, eventMix);
+      const seed = generateSeed();
+      const plan = buildEventPlan(eventDefs, eventMix, enabledModules, seed);
       const eventModules = eventDefs.map((item) => ({ module: item.module }));
       const unknownModules = eventModules.map((item) => item.module).filter((module) => !isKnownModule(module));
       if (unknownModules.length > 0) {
@@ -218,7 +219,6 @@ export function runsRouter(): Router {
         return;
       }
 
-      const seed = generateSeed();
       const frozenContext: FrozenContext = {
         versionId: version.id,
         rulesVersion: RULES_VERSION,

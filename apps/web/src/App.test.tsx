@@ -27,7 +27,7 @@ const mockedPost = api.post as unknown as { mockResolvedValueOnce: (value: unkno
 
 const runFixture = {
   runId: "r1",
-  versionId: "demo-v3",
+  versionId: "demo-v4",
   roleKey: "CEO",
   status: "active" as const,
   clockConfig: { quarters: 4, tickUnit: "week" as const, ticksPerQuarter: 13, tickSeconds: 60 },
@@ -203,7 +203,7 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByText("run-ok")).toBeInTheDocument();
     expect((api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]).toEqual([
       "/runs",
-      { versionId: "demo-v3", roleKey: "CMO" }
+      { versionId: "demo-v4", roleKey: "CMO" }
     ]);
   });
 
@@ -568,7 +568,7 @@ describe("S1.1 学生端与收件箱", () => {
 
     await waitFor(() => {
       const calls = (api.put as unknown as { mock: { calls: unknown[][] } }).mock.calls;
-      expect(calls[0]?.[0]).toBe("/modules/author/demo-v3");
+      expect(calls[0]?.[0]).toBe("/modules/author/demo-v4");
       expect(calls[0]?.[1]).toMatchObject({
         enabledModules: ["OPS", "RND", "HR"],
         org: expect.any(Object),

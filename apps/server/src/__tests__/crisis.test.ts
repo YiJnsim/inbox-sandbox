@@ -82,7 +82,7 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
     await backdate(runId, 31);
 
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev3_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev4_crisis");
     expect(crisis).toBeTruthy();
     expect(crisis.type).toBe("crisis");
     expect(crisis.narrative.channel).toBe("popup");
@@ -98,7 +98,7 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
     const runId = await startRun();
     await backdate(runId, 31);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev3_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev4_crisis");
 
     const res = await request(app)
       .post(`/api/runs/${runId}/decisions`)
@@ -123,7 +123,7 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
     const runId = await startRun();
     await backdate(runId, 31);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev3_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev4_crisis");
     const key = `replay-${runId}`;
     const payload = { delivery_id: crisis.delivery_id, interaction: "single", optionId: "recall" };
 
@@ -139,7 +139,7 @@ describeDb("S3.8 危机事件：45 秒弹窗、应对改状态", () => {
     const runId = await startRun();
     await backdate(runId, 31);
     const inbox = await request(app).get(`/api/runs/${runId}/inbox`).set("Cookie", cookie);
-    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev3_crisis");
+    const crisis = inbox.body.items.find((item: { event_def_id: string }) => item.event_def_id === "ev4_crisis");
 
     const res = await request(app)
       .post(`/api/runs/${runId}/decisions`)

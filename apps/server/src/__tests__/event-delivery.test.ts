@@ -102,7 +102,7 @@ describeDb("S3.6 事件引擎：按计划时刻投递、不重复", () => {
     expect(third.body.items).toHaveLength(4);
     expect(third.body.items[2].deliverySeq).toBe(3);
     expect(third.body.items[2].deliveredAtMs).toBe(30000);
-    expect(third.body.items[3].event_def_id).toBe("ev3_crisis");
+    expect(third.body.items[3].event_def_id).toBe("ev4_crisis");
   });
 
   it("重复刷新不会重复投递（每封只有一条记录）", async () => {
@@ -125,7 +125,7 @@ describeDb("S3.6 事件引擎：按计划时刻投递、不重复", () => {
     await backdate(runId, 16);
 
     const list = (await inbox(runId)).body.items;
-    const supplier = list.find((item: { event_def_id: string }) => item.event_def_id === "ev3_supplier");
+    const supplier = list.find((item: { event_def_id: string }) => item.event_def_id === "ev4_supplier");
     expect(supplier).toBeTruthy();
 
     const res = await request(app)
