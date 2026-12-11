@@ -126,6 +126,51 @@ export async function advanceRun(
         deliveredAny = true;
       }
 
+      // 分支触发（S3.7）：选项作答后按 delay 投递后续事件
+      const dueScheduled = await tx.scheduledTrigger.findMany({
+        where: { runId: fresh.id, status: "pending", dueAtMs: { lte: clock.elapsedMs } },
+        orderBy: { dueAtMs: "asc" }
+      });
+
+      for (const scheduled of dueScheduled) {
+        const eventDef = eventDefs.find((item) => item.id === scheduled.eventDefId);
+        if (!eventDef) {
+          await tx.scheduledTrigger.update({ where: { id: scheduled.id }, data: { status: "cancelled" } });
+          continue;
+        }
+
+        deliverySeq += 1;
+        const deadlineAtMs = Math.min(scheduled.dueAtMs + eventDef.responseWindowSec * 1000, totalMs);
+
+        await tx.delivery.create({
+          data: {
+            runId: fresh.id,
+            eventDefId: eventDef.id,
+            deliverySeq,
+            deliveredAtMs: scheduled.dueAtMs,
+            deadlineAtMs,
+            status: "pending"
+          }
+        });
+
+        await tx.scheduledTrigger.update({ where: { id: scheduled.id }, data: { status: "delivered" } });
+
+        events.push({
+          runId: fresh.id,
+          seq: (seq += 1),
+          kind: "delivered",
+          tick: clock.tick,
+          quarter: clock.quarter,
+          payload: {
+            eventDefId: eventDef.id,
+            deliverySeq,
+            deliveredAtMs: scheduled.dueAtMs,
+            sourceDeliveryId: scheduled.sourceDeliveryId
+          }
+        });
+        deliveredAny = true;
+      }
+
       let status = fresh.status;
       const newlyFinished = clock.finished && fresh.status !== "finished";
       if (newlyFinished) {

@@ -51,12 +51,18 @@ interface VersionConfig {
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
+interface FollowUpTrigger {
+  event_def_id: string;
+  delay_sec: number;
+}
+
 interface DemoOption {
   id: string;
   label: string;
   interaction: string;
   scoreKey: Record<string, number>;
   effects: unknown;
+  followUpTriggers?: FollowUpTrigger[];
 }
 
 interface DemoEventRow {
@@ -348,6 +354,21 @@ export function runsRouter(): Router {
           await tx.idempotencyKey.create({
             data: { runId: run.id, key: keyCheck.data, payloadHash, decisionId: created.id }
           });
+
+          // 分支后续：从服务端接受作答起算，按 delay_sec 排队投递
+          const followUps = option.followUpTriggers ?? [];
+          if (followUps.length > 0) {
+            await tx.scheduledTrigger.createMany({
+              data: followUps.map((followUp) => ({
+                runId: run.id,
+                eventDefId: followUp.event_def_id,
+                dueAtMs: acceptedAtMs + Math.max(0, followUp.delay_sec) * 1000,
+                sourceDeliveryId: delivery.id,
+                status: "pending"
+              })),
+              skipDuplicates: true
+            });
+          }
 
           return created;
         });

@@ -71,6 +71,7 @@ model Run {
   deliveries     Delivery[]
   decisions      Decision[]
   events         RunEvent[]
+  scheduledTriggers ScheduledTrigger[]
   idempotencyKeys IdempotencyKey[]
 
   @@map("run")
@@ -92,6 +93,7 @@ model EventDef {
 
   version    SimVersion @relation(fields: [versionId], references: [id])
   deliveries Delivery[]
+  scheduledTriggers ScheduledTrigger[]
 
   @@map("event_def")
 }
@@ -190,4 +192,19 @@ model RunEvent {
 
   @@unique([runId, seq])
   @@map("run_event")
+}
+model ScheduledTrigger {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId            String   @map("run_id") @db.Uuid
+  eventDefId       String   @map("event_def_id") @db.VarChar(128)
+  dueAtMs          Int      @map("due_at_ms")
+  sourceDeliveryId String   @map("source_delivery_id") @db.Uuid
+  status           String   @default("pending")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  run      Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  eventDef EventDef @relation(fields: [eventDefId], references: [id])
+
+  @@unique([runId, sourceDeliveryId, eventDefId])
+  @@map("scheduled_trigger")
 }

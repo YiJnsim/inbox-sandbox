@@ -13,7 +13,13 @@ export const DEMO_TIME_BANDS: TimeBand[] = [
 ];
 
 export const DEMO_EVENT_ID = "ev_demo_budget";
-export const DEMO_EVENT_IDS = ["ev_demo_budget", "ev_demo_supplier", "ev_demo_blame"];
+export const DEMO_EVENT_IDS = [
+  "ev_demo_budget",
+  "ev_demo_supplier",
+  "ev_demo_blame",
+  "ev_demo_rnd_protest",
+  "ev_demo_price_war"
+];
 
 /**
  * 演示事件（S2.2）。键值为占位键，明确标注待 SME 校准。
@@ -42,7 +48,11 @@ export const DEMO_EVENT = {
         stateDeltas: { "trust.CMO": 2 },
         frictionEffects: { "friction.RND.OPS": 2 },
         budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 200 }]
-      }
+      },
+      followUpTriggers: [
+        { event_def_id: "ev_demo_rnd_protest", delay_sec: 20 },
+        { event_def_id: "ev_demo_price_war", delay_sec: 40 }
+      ]
     },
     {
       id: "reject",
@@ -170,7 +180,100 @@ export const DEMO_EVENT_BLAME = {
   keySource: "placeholder-pending-sme"
 } as const;
 
-export const DEMO_EVENTS = [DEMO_EVENT, DEMO_EVENT_SUPPLIER, DEMO_EVENT_BLAME] as const;
+/** 分支后续：批准预算后 20 秒（RND 抗议）。 */
+export const DEMO_EVENT_RND_PROTEST = {
+  event_def_id: "ev_demo_rnd_protest",
+  module: "RND",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "CTO",
+    channel: "email",
+    subject: "研发预算被挤占，团队有情绪",
+    body:
+      "老板：听说营销追加了 200 万投流，研发下季度的版本预算被砍了一半。团队觉得公司只认短期投放，两个核心工程师已经在看机会。我需要在今天内给团队一个说法。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "compensate",
+      label: "从备用金补研发 50 万",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 2, riskControl: 0 },
+      effects: {
+        stateDeltas: { "trust.CTO": 2 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 50 }]
+      }
+    },
+    {
+      id: "hold",
+      label: "坚持预算不变，讲清取舍",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: -1, riskControl: 1 },
+      effects: { stateDeltas: { "trust.CTO": -2, "morale.RND": -1 } }
+    },
+    {
+      id: "promise",
+      label: "承诺下季度补回",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: 1, riskControl: -1 },
+      effects: { stateDeltas: { "trust.CTO": 1, TechDebt: 1 } }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "followUpOnly" },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+/** 分支后续：批准预算后 40 秒（竞品降价）。 */
+export const DEMO_EVENT_PRICE_WAR = {
+  event_def_id: "ev_demo_price_war",
+  module: "MKT",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "CMO",
+    channel: "email",
+    subject: "竞品突然降价 10%",
+    body:
+      "老板：华东竞品今早全线降价 10%，正好卡在我们追加投放的窗口。跟价会伤毛利，不跟可能丢份额，销售已经在问政策。需要您定调。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "follow",
+      label: "跟价 10%",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: -1 },
+      effects: { stateDeltas: { "trust.CMO": 1, Share: 0.03 } }
+    },
+    {
+      id: "hold",
+      label: "守价，保毛利",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 1, riskControl: 0 },
+      effects: { stateDeltas: { "trust.CMO": -1, Share: -0.02 } }
+    },
+    {
+      id: "differentiate",
+      label: "不跟价，加码差异化卖点",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: 1 },
+      effects: { stateDeltas: { ProductStrength: 0.05 }, budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 40 }] }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "followUpOnly" },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+export const DEMO_EVENTS = [
+  DEMO_EVENT,
+  DEMO_EVENT_SUPPLIER,
+  DEMO_EVENT_BLAME,
+  DEMO_EVENT_RND_PROTEST,
+  DEMO_EVENT_PRICE_WAR
+] as const;
 
 /**
  * 演示剧本版本（S2.1）。M5 作者编辑器上线后，由作者发布的版本替代。
