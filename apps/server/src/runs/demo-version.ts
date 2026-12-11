@@ -75,6 +75,8 @@ export const DEMO_VERSION_CONFIG = {
   weights: { MKT: 0.3, OPS: 0.25, RND: 0.25, HR: 0.2 },
   // 组织内容点 → 状态值的换算系数（demo 统一 0.1；信任按契约固定 0.10，S7.2 由 SME 校准其余变量）
   orgPointsToState: { default: 0.1 } as Record<string, number>,
+  // 市场参数（占位，待 SME 校准）：基准需求 1000 件/tick，季节波动 ±25%，确定性噪声 ±10%，单价 0.5 万元/件
+  market: { baseDemand: 1000, seasonality: 0.25, noise: 0.1, price: 0.5 },
   channelWeights: { key: 2, state: 2, time: 1 },
   clock: { quarters: 4, tickUnit: "week", ticksPerQuarter: 6, tickSeconds: 5 },
   timeBands: DEMO_TIME_BANDS,

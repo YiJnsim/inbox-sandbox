@@ -45,6 +45,7 @@ interface VersionConfig {
   weights?: Record<string, number>;
   channelWeights?: { key: number; state: number; time: number };
   orgPointsToState?: Record<string, number>;
+  market?: { baseDemand: number; seasonality: number; noise: number; price: number };
   initialState: { business: Record<string, number>; org: Record<string, number> };
 }
 
@@ -162,6 +163,7 @@ export function runsRouter(): Router {
           roleKey: parsed.data.roleKey,
           seed: generateSeed(),
           rulesVersion: RULES_VERSION,
+          market: { demand: 0, lastTick: 0, lastRevenue: 0 } as unknown as Prisma.InputJsonValue,
           state: { create: { state: config.initialState as unknown as Prisma.InputJsonValue } }
         },
         include: { state: true }
@@ -202,7 +204,7 @@ export function runsRouter(): Router {
       const version = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
       const versionConfig = version?.config as unknown as VersionConfig | undefined;
       if (versionConfig?.clock) {
-        await advanceRun(prisma, run, versionConfig.clock);
+        await advanceRun(prisma, run, versionConfig);
       }
 
       const deliveries = await prisma.delivery.findMany({
@@ -243,7 +245,7 @@ export function runsRouter(): Router {
 
       const versionRow = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
       const versionConfig = versionRow?.config as unknown as VersionConfig | undefined;
-      const advanced = versionConfig?.clock ? await advanceRun(prisma, run, versionConfig.clock) : null;
+      const advanced = versionConfig?.clock ? await advanceRun(prisma, run, versionConfig) : null;
       if (advanced?.run.status === "finished") {
         res.status(409).json({ error: { code: "RUN_FINISHED", message: "对局已结束，不能再作答" } });
         return;
@@ -452,8 +454,10 @@ export function runsRouter(): Router {
       }
 
       const versionConfig = run.version.config as unknown as VersionConfig;
-      const advanced = await advanceRun(prisma, run, versionConfig.clock);
-      res.status(200).json(toRunView({ ...run, status: advanced.run.status }, versionConfig, advanced.clock));
+      const advanced = await advanceRun(prisma, run, versionConfig);
+      // 推进可能改写了状态（营收/市场），重新读取后再返回，避免把旧状态发给客户端
+      const refreshed = await prisma.run.findUniqueOrThrow({ where: { id: run.id }, include: { state: true } });
+      res.status(200).json(toRunView({ ...refreshed, status: advanced.run.status }, versionConfig, advanced.clock));
     })
   );
 

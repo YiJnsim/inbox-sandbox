@@ -14,7 +14,7 @@ const BUSINESS_ROWS: Array<{ key: string; label: string; digits: number }> = [
   { key: "BudgetPool", label: "可用预算（万）", digits: 0 },
   { key: "Share", label: "市场份额", digits: 2 },
   { key: "DeliveryEff", label: "交付效率", digits: 2 },
-  { key: "Revenue", label: "营收（万）", digits: 0 },
+  { key: "Revenue", label: "本季营收（万）", digits: 1 },
   { key: "Cost", label: "成本（万）", digits: 0 }
 ];
 

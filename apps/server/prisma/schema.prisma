@@ -60,6 +60,7 @@ model Run {
   currentQuarter Int       @default(1) @map("current_quarter")
   currentTick    Int       @default(0) @map("current_tick")
   eventSeq       Int       @default(0) @map("event_seq")
+  market         Json?
   startedAt    DateTime  @default(now()) @map("started_at")
   finishedAt   DateTime? @map("finished_at")
 
