@@ -18,6 +18,7 @@ export default function RunPage() {
   const [run, setRun] = useState<RunView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
+  const [orgLabels, setOrgLabels] = useState<Record<string, string>>({});
   const [replaying, setReplaying] = useState(false);
   const navigate = useNavigate();
 
@@ -48,6 +49,21 @@ export default function RunPage() {
     return () => {
       cancelled = true;
       if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [runId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ labels: Record<string, string> }>(`/runs/${runId}/org`)
+      .then((res) => {
+        if (!cancelled) setOrgLabels(res.data.labels);
+      })
+      .catch(() => {
+        if (!cancelled) setOrgLabels({});
+      });
+    return () => {
+      cancelled = true;
     };
   }, [runId]);
 
@@ -112,7 +128,7 @@ export default function RunPage() {
         </p>
       </header>
 
-      <StatePanel state={run.state} />
+      <StatePanel state={run.state} labels={orgLabels} />
 
       {replayError ? <p className="mt-4 text-sm text-rose-400">{replayError}</p> : null}
 

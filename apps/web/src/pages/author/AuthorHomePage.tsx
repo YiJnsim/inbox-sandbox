@@ -11,23 +11,61 @@ interface ModuleManifest {
   reservedInterfaces?: { stateVars: string[]; operations: string[]; events: string[] };
 }
 
+interface OrgConfig {
+  departments: Record<string, string>;
+  initial: {
+    trust: Record<string, number>;
+    morale: Record<string, number>;
+    friction: Record<string, number>;
+  };
+}
+
+const DEPT_ORDER = ["MKT", "OPS", "RND", "HR"];
+const DEPT_NAMES: Record<string, string> = { MKT: "市场", OPS: "运营", RND: "研发", HR: "人力" };
+
+const EMPTY_ORG: OrgConfig = {
+  departments: { MKT: "市场", OPS: "运营", RND: "研发", HR: "人力" },
+  initial: {
+    trust: { MKT: 0.5, OPS: 0.5, RND: 0.5, HR: 0.5 },
+    morale: { MKT: 0.55, OPS: 0.6, RND: 0.6, HR: 0.6 },
+    friction: { "RND.OPS": 0.2 }
+  }
+};
+
 export default function AuthorHomePage() {
   const [modules, setModules] = useState<ModuleManifest[]>([]);
   const [enabled, setEnabled] = useState<string[]>([]);
+  const [org, setOrg] = useState<OrgConfig>(EMPTY_ORG);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  function setOrgField(section: "departments" | "trust" | "morale", key: string, value: string | number) {
+    setSaved(false);
+    setOrg((current) => {
+      if (section === "departments") {
+        return { ...current, departments: { ...current.departments, [key]: String(value) } };
+      }
+      return {
+        ...current,
+        initial: {
+          ...current.initial,
+          [section]: { ...current.initial[section], [key]: Number(value) }
+        }
+      };
+    });
+  }
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const res = await api.get<{ enabledModules: string[]; modules: ModuleManifest[] }>(
+        const res = await api.get<{ enabledModules: string[]; modules: ModuleManifest[]; org?: OrgConfig }>(
           `/modules/author/${DEMO_VERSION_ID}`
         );
         if (cancelled) return;
         setModules(res.data.modules);
         setEnabled(res.data.enabledModules);
+        if (res.data.org) setOrg(res.data.org);
       } catch (err) {
         if (!cancelled) setError(errorMessage(err));
       } finally {
@@ -49,10 +87,12 @@ export default function AuthorHomePage() {
     setError(null);
     setSaved(false);
     try {
-      const res = await api.put<{ enabledModules: string[] }>(`/modules/author/${DEMO_VERSION_ID}`, {
-        enabledModules: enabled
+      const res = await api.put<{ enabledModules: string[]; org?: OrgConfig }>(`/modules/author/${DEMO_VERSION_ID}`, {
+        enabledModules: enabled,
+        org
       });
       setEnabled(res.data.enabledModules);
+      if (res.data.org) setOrg(res.data.org);
       setSaved(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -99,6 +139,81 @@ export default function AuthorHomePage() {
             );
           })}
         </ul>
+
+        <section className="mt-8 border-t border-slate-800 pt-6">
+          <h2 className="text-sm font-semibold text-slate-200">组织配置（显示名与初值）</h2>
+          <p className="mt-1 text-xs text-slate-500">只影响新开对局；已开对局冻结在开局时的配置。</p>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {DEPT_ORDER.map((dept) => (
+              <label key={dept} className="block text-xs text-slate-400">
+                部门显示名（{DEPT_NAMES[dept]}）
+                <input
+                  aria-label={`部门名-${dept}`}
+                  value={org.departments[dept] ?? ""}
+                  maxLength={20}
+                  onChange={(event) => setOrgField("departments", dept, event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                />
+              </label>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {DEPT_ORDER.map((dept) => (
+              <label key={`trust-${dept}`} className="block text-xs text-slate-400">
+                {org.departments[dept]} 初始信任
+                <input
+                  aria-label={`信任-${dept}`}
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={org.initial.trust[dept] ?? 0.5}
+                  onChange={(event) => setOrgField("trust", dept, event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                />
+              </label>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {DEPT_ORDER.map((dept) => (
+              <label key={`morale-${dept}`} className="block text-xs text-slate-400">
+                {org.departments[dept]} 初始士气
+                <input
+                  aria-label={`士气-${dept}`}
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={org.initial.morale[dept] ?? 0.6}
+                  onChange={(event) => setOrgField("morale", dept, event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                />
+              </label>
+            ))}
+          </div>
+
+          <label className="mt-4 block max-w-xs text-xs text-slate-400">
+            研发 ↔ 运营 摩擦系数
+            <input
+              aria-label="摩擦-研发运营"
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={org.initial.friction["RND.OPS"] ?? 0.2}
+              onChange={(event) =>
+                setOrg((current) => ({
+                  ...current,
+                  initial: { ...current.initial, friction: { ...current.initial.friction, "RND.OPS": Number(event.target.value) } }
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
+        </section>
 
         {error ? <p className="mt-4 text-sm text-rose-400">{error}</p> : null}
         {saved ? <p className="mt-4 text-sm text-emerald-400">已保存。新开对局将按此配置生效。</p> : null}

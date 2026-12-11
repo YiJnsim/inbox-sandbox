@@ -14,6 +14,7 @@ vi.mock("./lib/api", () => ({
 import App from "./App";
 import { api } from "./lib/api";
 import ReportPage from "./pages/play/ReportPage";
+import StatePanel from "./components/StatePanel";
 import AuthorHomePage from "./pages/author/AuthorHomePage";
 import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
@@ -568,9 +569,25 @@ describe("S1.1 学生端与收件箱", () => {
     await waitFor(() => {
       const calls = (api.put as unknown as { mock: { calls: unknown[][] } }).mock.calls;
       expect(calls[0]?.[0]).toBe("/modules/author/demo-v2");
-      expect(calls[0]?.[1]).toEqual({ enabledModules: ["OPS", "RND", "HR"] });
+      expect(calls[0]?.[1]).toMatchObject({ enabledModules: ["OPS", "RND", "HR"], org: expect.any(Object) });
     });
     expect(await screen.findByText("已保存。新开对局将按此配置生效。")).toBeInTheDocument();
+  });
+
+  it("S4.3 状态面板显示自定义部门名", () => {
+    render(
+      <StatePanel
+        state={{
+          business: { BudgetPool: 1000, Revenue: 0, Cost: 0, Share: 0.2, DeliveryEff: 1 },
+          org: { "trust.CMO": 0.5, "morale.MKT": 0.55, "friction.RND.OPS": 0.2 }
+        }}
+        labels={{ CMO: "销售中心", MKT: "销售中心", RND: "研发", OPS: "运营" }}
+      />
+    );
+
+    expect(screen.getByText("对 销售中心 的信任")).toBeInTheDocument();
+    expect(screen.getByText("销售中心士气")).toBeInTheDocument();
+    expect(screen.getByText("研发 ↔ 运营 摩擦")).toBeInTheDocument();
   });
 
   it("窄屏有打开导航的按钮（左栏可收起）", () => {

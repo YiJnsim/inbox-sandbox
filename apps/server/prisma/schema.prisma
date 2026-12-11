@@ -227,6 +227,7 @@ model ExpiredInstance {
 model VersionModuleConfig {
   versionId      String   @id @map("version_id")
   enabledModules String[] @map("enabled_modules")
+  orgConfig      Json?    @map("org_config")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   version SimVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)

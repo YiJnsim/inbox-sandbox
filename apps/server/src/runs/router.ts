@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { requireUser } from "../auth/middleware";
 import { prisma } from "../db";
-import { getEnabledModules } from "../modules/config";
+import { getEnabledModules, getOrgConfig } from "../modules/config";
+import { applyOrgInitial, normalizeOrgConfig, ownerLabels, type OrgConfig } from "../modules/org-config";
 import { isFinModule } from "../modules/fin-reserved";
 import { ACTIVE_MODULE_IDS, isKnownModule } from "../modules/registry";
 import { DEMO_RULES_VERSION, DEMO_TIME_BANDS, type TimeBand } from "./demo-version";
@@ -43,6 +44,7 @@ interface VersionClockConfig {
 
 interface FrozenContext {
   enabledModules?: string[];
+  org?: OrgConfig;
   versionId: string;
   rulesVersion: string;
   roleKey: string;
@@ -188,9 +190,14 @@ export function runsRouter(): Router {
         org: Record<string, number>;
       };
       const coupling = config.coupling ?? DEFAULT_COUPLING;
+      const orgConfig = await getOrgConfig(prisma, version.id);
+      const initialOrg = applyOrgInitial(initialState.org, orgConfig);
       const stateWithEff = {
-        business: { ...initialState.business, DeliveryEff: deliveryEffFor(initialState, coupling) },
-        org: { ...initialState.org }
+        business: {
+          ...initialState.business,
+          DeliveryEff: deliveryEffFor({ ...initialState, org: initialOrg }, coupling)
+        },
+        org: initialOrg
       };
 
       const enabledModules = await getEnabledModules(prisma, version.id);
@@ -212,6 +219,7 @@ export function runsRouter(): Router {
         roleKey: parsed.data.roleKey,
         seed,
         enabledModules,
+        org: orgConfig,
         initialState: stateWithEff,
         config
       };
@@ -257,6 +265,21 @@ export function runsRouter(): Router {
       });
 
       res.status(200).json({ items: deliveries.map(toDeliveryView) });
+    })
+  );
+
+  router.get(
+    "/:runId/org",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const run = await prisma.run.findFirst({ where: { id: req.params.runId, userId: user.id } });
+      if (!run) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+      const context = run.frozenContext as unknown as FrozenContext | null;
+      const org = normalizeOrgConfig(context?.org);
+      res.status(200).json({ labels: ownerLabels(org), departments: org.departments });
     })
   );
 

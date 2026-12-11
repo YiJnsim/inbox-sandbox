@@ -29,12 +29,13 @@ const ORG_SPECIAL: Record<string, string> = {
   retention: "核心人才留存"
 };
 
-export function orgLabel(key: string): string {
+export function orgLabel(key: string, labels: Record<string, string> = {}): string {
+  const name = (code: string) => labels[code] ?? DEPT_LABELS[code] ?? code;
   const parts = key.split(".");
-  if (parts[0] === "trust" && parts[1]) return `对 ${DEPT_LABELS[parts[1]] ?? parts[1]} 的信任`;
-  if (parts[0] === "morale" && parts[1]) return `${DEPT_LABELS[parts[1]] ?? parts[1]}士气`;
+  if (parts[0] === "trust" && parts[1]) return `对 ${name(parts[1])} 的信任`;
+  if (parts[0] === "morale" && parts[1]) return `${name(parts[1])}士气`;
   if (parts[0] === "friction" && parts[1] && parts[2]) {
-    return `${DEPT_LABELS[parts[1]] ?? parts[1]} ↔ ${DEPT_LABELS[parts[2]] ?? parts[2]} 摩擦`;
+    return `${name(parts[1])} ↔ ${name(parts[2])} 摩擦`;
   }
   return ORG_SPECIAL[key] ?? key;
 }
@@ -63,7 +64,7 @@ function bar(value: number): string {
   return `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`;
 }
 
-export default function StatePanel({ state }: { state: RunState }) {
+export default function StatePanel({ state, labels }: { state: RunState; labels?: Record<string, string> }) {
   const groups = groupOrgKeys(state.org);
 
   return (
@@ -98,7 +99,7 @@ export default function StatePanel({ state }: { state: RunState }) {
                   return (
                     <div key={key}>
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-xs text-slate-400">{orgLabel(key)}</span>
+                        <span className="text-xs text-slate-400">{orgLabel(key, labels)}</span>
                         <span className="text-xs tabular-nums text-slate-200">{value.toFixed(2)}</span>
                       </div>
                       <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800">
