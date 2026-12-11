@@ -511,6 +511,28 @@ describe("S1.1 学生端与收件箱", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
+  it("S3.9 复盘按钮：调用复盘接口并进入新局", async () => {
+    (api.get as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({ data: runFixture });
+    (api.post as unknown as { mockResolvedValueOnce: (value: unknown) => void }).mockResolvedValueOnce({
+      data: { ...runFixture, runId: "r2" }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/play/runs/r1"]}>
+        <Routes>
+          <Route path="/play/runs/:runId" element={<RunPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "重开同种子局（复盘）" }));
+
+    await waitFor(() => {
+      const calls = (api.post as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+      expect(calls[0]?.[0]).toBe("/runs/r1/replay");
+    });
+  });
+
   it("窄屏有打开导航的按钮（左栏可收起）", () => {
     useAuthStore.setState({ status: "authed", user: authedUser });
 

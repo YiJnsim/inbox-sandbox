@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import StatePanel from "../../components/StatePanel";
 import { api, errorMessage } from "../../lib/api";
@@ -17,6 +17,9 @@ export default function RunPage() {
   const { runId } = useParams();
   const [run, setRun] = useState<RunView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [replayError, setReplayError] = useState<string | null>(null);
+  const [replaying, setReplaying] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +67,20 @@ export default function RunPage() {
   }
 
   const finished = run.status === "finished";
+
+  async function onReplay() {
+    if (!run) return;
+    setReplaying(true);
+    setReplayError(null);
+    try {
+      const res = await api.post<RunView>(`/runs/${run.runId}/replay`);
+      navigate(`/play/runs/${res.data.runId}`, { replace: true });
+    } catch (err) {
+      setReplayError(errorMessage(err));
+    } finally {
+      setReplaying(false);
+    }
+  }
   const remaining =
     finished || run.clock.quarterEndsAtMs === null ? null : Math.max(0, run.clock.quarterEndsAtMs - run.clock.elapsedMs);
   const role = ROLES.find((item) => item.key === run.roleKey);
@@ -97,6 +114,8 @@ export default function RunPage() {
 
       <StatePanel state={run.state} />
 
+      {replayError ? <p className="mt-4 text-sm text-rose-400">{replayError}</p> : null}
+
       <div className="mt-8 flex flex-wrap items-center gap-4 text-sm">
         <Link
           className="rounded-xl bg-sky-500 px-5 py-2.5 font-medium text-slate-950 transition hover:bg-sky-400"
@@ -107,6 +126,14 @@ export default function RunPage() {
         <Link className="text-sky-400 hover:text-sky-300" to={`/play/runs/${run.runId}/report`}>
           查看报告
         </Link>
+        <button
+          type="button"
+          onClick={onReplay}
+          disabled={replaying}
+          className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-slate-100 disabled:opacity-50"
+        >
+          {replaying ? "正在复盘…" : "重开同种子局（复盘）"}
+        </button>
         <Link className="text-sky-400 hover:text-sky-300" to="/play/start">
           再开一局
         </Link>

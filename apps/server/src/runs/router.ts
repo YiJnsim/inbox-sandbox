@@ -38,6 +38,15 @@ interface VersionClockConfig {
   tickSeconds: number;
 }
 
+interface FrozenContext {
+  versionId: string;
+  rulesVersion: string;
+  roleKey: string;
+  seed: string;
+  initialState: { business: Record<string, number>; org: Record<string, number> };
+  config: VersionConfig;
+}
+
 interface VersionConfig {
   roles: string[];
   clock: VersionClockConfig;
@@ -83,6 +92,11 @@ function asyncHandler(handler: Handler) {
   return (req: Request, res: Response, next: NextFunction): void => {
     handler(req, res, next).catch(next);
   };
+}
+
+function configForRun(run: { frozenContext: Prisma.JsonValue | null }, fallback: VersionConfig): VersionConfig {
+  const context = run.frozenContext as unknown as FrozenContext | null;
+  return context?.config ?? fallback;
 }
 
 function generateSeed(): string {
@@ -175,14 +189,25 @@ export function runsRouter(): Router {
         org: { ...initialState.org }
       };
 
+      const seed = generateSeed();
+      const frozenContext: FrozenContext = {
+        versionId: version.id,
+        rulesVersion: RULES_VERSION,
+        roleKey: parsed.data.roleKey,
+        seed,
+        initialState: stateWithEff,
+        config
+      };
+
       const run = await prisma.run.create({
         data: {
           versionId: version.id,
           userId: user.id,
           roleKey: parsed.data.roleKey,
-          seed: generateSeed(),
+          seed,
           rulesVersion: RULES_VERSION,
           market: { demand: 0, lastTick: 0, lastRevenue: 0 } as unknown as Prisma.InputJsonValue,
+          frozenContext: frozenContext as unknown as Prisma.InputJsonValue,
           state: { create: { state: stateWithEff as unknown as Prisma.InputJsonValue } }
         },
         include: { state: true }
@@ -203,7 +228,7 @@ export function runsRouter(): Router {
       }
 
       const version = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
-      const versionConfig = version?.config as unknown as VersionConfig | undefined;
+      const versionConfig = configForRun(run, version?.config as unknown as VersionConfig);
       if (versionConfig?.clock) {
         await advanceRun(prisma, run, versionConfig);
       }
@@ -245,7 +270,7 @@ export function runsRouter(): Router {
       }
 
       const versionRow = await prisma.simVersion.findUnique({ where: { id: run.versionId } });
-      const versionConfig = versionRow?.config as unknown as VersionConfig | undefined;
+      const versionConfig = configForRun(run, versionRow?.config as unknown as VersionConfig);
       const advanced = versionConfig?.clock ? await advanceRun(prisma, run, versionConfig) : null;
       if (advanced?.run.status === "finished") {
         res.status(409).json({ error: { code: "RUN_FINISHED", message: "对局已结束，不能再作答" } });
@@ -441,6 +466,54 @@ export function runsRouter(): Router {
     })
   );
 
+  router.post(
+    "/:runId/replay",
+    asyncHandler(async (req, res) => {
+      const user = res.locals.user as { id: string };
+      const source = await prisma.run.findFirst({ where: { id: req.params.runId, userId: user.id } });
+      if (!source) {
+        res.status(404).json({ error: { code: "RUN_NOT_FOUND", message: "对局不存在" } });
+        return;
+      }
+
+      const context = source.frozenContext as unknown as FrozenContext | null;
+      if (!context || !context.config) {
+        res.status(409).json({ error: { code: "REPLAY_CONTEXT_UNAVAILABLE", message: "该对局没有可用的冻结开局上下文" } });
+        return;
+      }
+
+      if (context.rulesVersion !== RULES_VERSION) {
+        res.status(409).json({ error: { code: "RULES_VERSION_UNAVAILABLE", message: "该对局的规则版本不可用，不能回退到当前规则" } });
+        return;
+      }
+
+      const version = await prisma.simVersion.findUnique({ where: { id: context.versionId } });
+      const eventCount = version ? await prisma.eventDef.count({ where: { versionId: context.versionId } }) : 0;
+      if (!version || eventCount === 0) {
+        res.status(409).json({ error: { code: "REPLAY_CONTEXT_UNAVAILABLE", message: "该对局的冻结剧本不可用" } });
+        return;
+      }
+
+      const state = parseStateOrThrow(context.initialState);
+
+      const run = await prisma.run.create({
+        data: {
+          versionId: context.versionId,
+          userId: user.id,
+          roleKey: context.roleKey,
+          seed: context.seed,
+          rulesVersion: context.rulesVersion,
+          market: { demand: 0, lastTick: 0, lastRevenue: 0 } as unknown as Prisma.InputJsonValue,
+          frozenContext: context as unknown as Prisma.InputJsonValue,
+          state: { create: { state: state as unknown as Prisma.InputJsonValue } }
+        },
+        include: { state: true }
+      });
+
+      res.status(201).json(toRunView(run, context.config, computeClock(run.startedAt, context.config.clock)));
+    })
+  );
+
   router.get(
     "/:runId/report",
     asyncHandler(async (req, res) => {
@@ -504,7 +577,7 @@ export function runsRouter(): Router {
         return;
       }
 
-      const versionConfig = run.version.config as unknown as VersionConfig;
+      const versionConfig = configForRun(run, run.version.config as unknown as VersionConfig);
       const advanced = await advanceRun(prisma, run, versionConfig);
       // 推进可能改写了状态（营收/市场），重新读取后再返回，避免把旧状态发给客户端
       const refreshed = await prisma.run.findUniqueOrThrow({ where: { id: run.id }, include: { state: true } });

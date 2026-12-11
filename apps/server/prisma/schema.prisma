@@ -61,6 +61,7 @@ model Run {
   currentTick    Int       @default(0) @map("current_tick")
   eventSeq       Int       @default(0) @map("event_seq")
   market         Json?
+  frozenContext  Json?   @map("frozen_context")
   startedAt    DateTime  @default(now()) @map("started_at")
   finishedAt   DateTime? @map("finished_at")
 
