@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 商业决策沙盘 · WP0 运行契约
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     冻结模块、剧本运行配置与对局的读取、作答、计分边界。
     不定义 S0.1 健康检查、身份端点或作者编辑器全量 CRUD。
@@ -127,6 +127,47 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /runs/{runId}/replay:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: replayRun
+      summary: 复用源对局的冻结开局条件，创建一局供重新作答
+      description: >-
+        仅已认证的对局所有者可从其可见的源对局开新局。
+        服务端沿用源对局开局时冻结的剧本版本、规则版本、角色、初值和种子；
+        种子只在服务端保存，不接受浏览器指定或覆盖，也不在响应中返回。
+        不接受查询参数；请求可不带正文，或仅发送空 JSON 对象。
+        每次成功请求创建独立的新 runId 与新时钟，从第 1 季、tick 0 开始。
+        不复制或修改源对局的当前状态、投递、作答、得分与倒计时。
+        这不是历史输入回放；只有新局采用相同的有序输入（含有效时点与计分时延），才应得到相同的业务结果。
+        原冻结上下文或规则版本不可用时返回 409，不用当前配置或新种子替代。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '201':
+          description: 独立新局的初始状态与服务端时钟
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 源对局冻结的开局上下文或规则版本不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /runs/{runId}/inbox:
     parameters:
       - $ref: '#/components/parameters/RunId'
