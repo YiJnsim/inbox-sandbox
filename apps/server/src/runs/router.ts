@@ -181,24 +181,6 @@ export function runsRouter(): Router {
         include: { state: true }
       });
 
-      // 演示版本的第一条事件在开局时投递（S3.6 起改由事件引擎按 tick 投递）
-      const eventDef = await prisma.eventDef.findFirst({
-        where: { versionId: version.id },
-        orderBy: { id: "asc" }
-      });
-      if (eventDef) {
-        await prisma.delivery.create({
-          data: {
-            runId: run.id,
-            eventDefId: eventDef.id,
-            deliverySeq: 1,
-            deliveredAtMs: 0,
-            deadlineAtMs: eventDef.responseWindowSec * 1000,
-            status: "pending"
-          }
-        });
-      }
-
       res.status(201).json(toRunView(run, config, computeClock(run.startedAt, config.clock)));
     })
   );

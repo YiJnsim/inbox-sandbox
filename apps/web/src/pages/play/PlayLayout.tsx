@@ -3,10 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { useAuthStore } from "../../store/auth";
 
-const navItems = [
-  { to: "/play/inbox", label: "收件箱", icon: "✉" },
-  { to: "/play", label: "工作台", icon: "▦", end: true }
-];
+const navItems = [{ to: "/play", label: "工作台", icon: "▦", end: true }];
 
 export default function PlayLayout() {
   const [navOpen, setNavOpen] = useState(false);

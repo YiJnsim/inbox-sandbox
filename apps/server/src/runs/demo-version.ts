@@ -13,6 +13,7 @@ export const DEMO_TIME_BANDS: TimeBand[] = [
 ];
 
 export const DEMO_EVENT_ID = "ev_demo_budget";
+export const DEMO_EVENT_IDS = ["ev_demo_budget", "ev_demo_supplier", "ev_demo_blame"];
 
 /**
  * 演示事件（S2.2）。键值为占位键，明确标注待 SME 校准。
@@ -66,8 +67,110 @@ export const DEMO_EVENT = {
     }
   ],
   responseWindowSec: 300,
+  trigger: { kind: "start", delay_sec: 0 },
   keySource: "placeholder-pending-sme"
 } as const;
+
+/** 第二条：15 秒后到达（OPS 供应商延期）。键值与效果均为占位，待 SME 校准。 */
+export const DEMO_EVENT_SUPPLIER = {
+  event_def_id: "ev_demo_supplier",
+  module: "OPS",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "COO",
+    channel: "email",
+    subject: "核心供应商交期推迟两周",
+    body:
+      "老板：华东主供应商产线临时检修，原定下周到货的 12 万件物料要推迟两周，产线下周三就会断料。方案一：接受推迟、调整排产，8 月交付受影响约 15%；方案二：启用备用供应商，价格高 12%，需重新验厂。销售已接大客户急单，今天下班前需要拍板。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "accept",
+      label: "接受推迟，调整排产",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: 1, riskControl: -1 },
+      effects: { stateDeltas: { "trust.COO": -1 } }
+    },
+    {
+      id: "backup",
+      label: "启用备用供应商",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 1, relationshipSense: 0, riskControl: 2 },
+      effects: {
+        stateDeltas: { "trust.COO": 2 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 120 }]
+      }
+    },
+    {
+      id: "both",
+      label: "两边都保，先压销售交期",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: -1, riskControl: 1 },
+      effects: {
+        stateDeltas: { "trust.COO": 0, "morale.OPS": -1 },
+        budgetEffects: [{ kind: "spend", fromDepartment: null, amount: 60 }]
+      }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "start", delay_sec: 15 },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+/** 第三条：30 秒后到达（RND 跨部门甩锅）。键值与效果均为占位，待 SME 校准。 */
+export const DEMO_EVENT_BLAME = {
+  event_def_id: "ev_demo_blame",
+  module: "RND",
+  kind: "decision",
+  type: "normal",
+  narrative: {
+    from: "CTO",
+    channel: "im",
+    subject: "上线延期，责任在谁？",
+    body:
+      "老板：版本延期三天，运营在群里说是研发提测太晚，研发认为是运营改配置没同步，两边已经吵起来了。客观情况是提测晚了一天、配置变更也没走单。需要您在群里表个态。"
+  },
+  selection: { mode: "one" },
+  options: [
+    {
+      id: "protect",
+      label: "护短研发",
+      interaction: "single",
+      scoreKey: { resourceJudgment: -1, relationshipSense: 2, riskControl: 0 },
+      effects: {
+        stateDeltas: { "trust.CTO": 2, "morale.OPS": -1 },
+        frictionEffects: { "friction.RND.OPS": 1 }
+      }
+    },
+    {
+      id: "even",
+      label: "各打五十大板",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 2, relationshipSense: 0, riskControl: 1 },
+      effects: {
+        stateDeltas: { "trust.CTO": -1, "trust.COO": -1 },
+        frictionEffects: { "friction.RND.OPS": -2 }
+      }
+    },
+    {
+      id: "punish",
+      label: "严惩运营",
+      interaction: "single",
+      scoreKey: { resourceJudgment: 0, relationshipSense: -2, riskControl: 2 },
+      effects: {
+        stateDeltas: { "trust.CTO": 1, "morale.OPS": -2, complianceClimate: 1 },
+        frictionEffects: { "friction.RND.OPS": 1 }
+      }
+    }
+  ],
+  responseWindowSec: 300,
+  trigger: { kind: "start", delay_sec: 30 },
+  keySource: "placeholder-pending-sme"
+} as const;
+
+export const DEMO_EVENTS = [DEMO_EVENT, DEMO_EVENT_SUPPLIER, DEMO_EVENT_BLAME] as const;
 
 /**
  * 演示剧本版本（S2.1）。M5 作者编辑器上线后，由作者发布的版本替代。

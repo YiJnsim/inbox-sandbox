@@ -36,6 +36,9 @@ export default function RunInboxPage() {
 
   useEffect(() => {
     void load();
+    // 每 2 秒刷新一次收件箱：新事件按计划时刻到达，无需手动刷新
+    const timer = window.setInterval(() => void load(), 2000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   // 对局状态轮询：让收件箱也能看到财季、倒计时与结束态

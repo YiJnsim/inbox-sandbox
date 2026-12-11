@@ -5,7 +5,6 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import AdminHomePage from "./pages/admin/AdminHomePage";
 import AuthorHomePage from "./pages/author/AuthorHomePage";
 import LoginPage from "./pages/LoginPage";
-import InboxPage from "./pages/play/InboxPage";
 import PlayHomePage from "./pages/play/PlayHomePage";
 import PlayLayout from "./pages/play/PlayLayout";
 import ReportPage from "./pages/play/ReportPage";
@@ -31,7 +30,6 @@ export default function App() {
         {/* 学生端 */}
         <Route path="/play" element={<PlayLayout />}>
           <Route index element={<PlayHomePage />} />
-          <Route path="inbox" element={<InboxPage />} />
           <Route path="start" element={<StartPage />} />
           <Route path="runs/:runId" element={<RunPage />} />
           <Route path="runs/:runId/inbox" element={<RunInboxPage />} />

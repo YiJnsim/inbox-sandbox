@@ -85,6 +85,7 @@ model EventDef {
   narrative         Json
   selection         Json
   options           Json
+  trigger           Json?
   responseWindowSec Int      @map("response_window_sec")
   keySource         String   @default("placeholder-pending-sme") @map("key_source")
   createdAt         DateTime @default(now()) @map("created_at")
@@ -110,6 +111,7 @@ model Delivery {
   decisions Decision[]
 
   @@unique([runId, deliverySeq])
+  @@unique([runId, eventDefId])
   @@map("delivery")
 }
 

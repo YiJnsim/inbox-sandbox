@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,6 @@ vi.mock("./lib/api", () => ({
 
 import App from "./App";
 import { api } from "./lib/api";
-import InboxPage from "./pages/play/InboxPage";
 import ReportPage from "./pages/play/ReportPage";
 import RunInboxPage from "./pages/play/RunInboxPage";
 import RunPage from "./pages/play/RunPage";
@@ -156,86 +155,6 @@ describe("S1.1 学生端与收件箱", () => {
     expect(screen.getByRole("heading", { name: "你好，张三" })).toBeInTheDocument();
     expect(screen.getByText("默认组织")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /进入收件箱/ })).toHaveAttribute("href", "/play/inbox");
-  });
-
-  it("收件箱三栏：默认打开第一封，点击第二封切换正文", () => {
-    render(<InboxPage />);
-
-    expect(screen.getByLabelText("邮件列表")).toBeInTheDocument();
-    expect(screen.getByLabelText("邮件正文")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Q3 投流预算追加申请" })).toBeInTheDocument();
-    expect(within(screen.getByLabelText("邮件列表")).getAllByRole("button")).toHaveLength(3);
-
-    fireEvent.click(screen.getByText("核心供应商交期推迟两周"));
-
-    expect(screen.getByRole("heading", { name: "核心供应商交期推迟两周" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Q3 投流预算追加申请" })).not.toBeInTheDocument();
-  });
-
-  it("S1.2 选项单选互斥，切换邮件后各自记住", () => {
-    render(<InboxPage />);
-
-    const approve = screen.getByRole("radio", { name: /批准追加 200 万/ });
-    const reject = screen.getByRole("radio", { name: /驳回，保住研发预算/ });
-    expect(approve).toHaveAttribute("aria-checked", "false");
-
-    fireEvent.click(approve);
-    expect(approve).toHaveAttribute("aria-checked", "true");
-
-    fireEvent.click(reject);
-    expect(reject).toHaveAttribute("aria-checked", "true");
-    expect(approve).toHaveAttribute("aria-checked", "false");
-
-    fireEvent.click(screen.getByText("核心供应商交期推迟两周"));
-    fireEvent.click(screen.getByRole("radio", { name: /启用备用供应商/ }));
-
-    fireEvent.click(screen.getByText("Q3 投流预算追加申请"));
-    expect(screen.getByRole("radio", { name: /驳回，保住研发预算/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(/已选择：驳回，保住研发预算/)).toBeInTheDocument();
-  });
-
-  it("S1.3 弹窗：打开、ESC 关闭、遮罩关闭、焦点回归", () => {
-    render(<InboxPage />);
-
-    const trigger = screen.getByRole("button", { name: "打开决策助手" });
-    trigger.focus();
-    fireEvent.click(trigger);
-
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(screen.getByRole("heading", { name: "决策助手" })).toBeInTheDocument();
-    expect(dialog.contains(document.activeElement)).toBe(true);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(trigger);
-
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByTestId("modal-overlay"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("S1.4 决策助手内滑块与多选可用，关闭后重置", () => {
-    render(<InboxPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "打开决策助手" }));
-
-    const slider = screen.getByRole("slider", { name: "追加预算额度" });
-    expect((slider as HTMLInputElement).value).toBe("100");
-
-    fireEvent.change(slider, { target: { value: "160" } });
-    expect(screen.getByText("160万")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("checkbox", { name: /加对赌目标/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /分两期投放/ }));
-    expect(screen.getByText(/附加 加对赌目标、分两期投放/)).toBeInTheDocument();
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "打开决策助手" }));
-    expect((screen.getByRole("slider", { name: "追加预算额度" }) as HTMLInputElement).value).toBe("100");
-    expect(screen.getByRole("checkbox", { name: /加对赌目标/ })).not.toBeChecked();
   });
 
   it("S2.1 选角色开局：POST /api/runs 带 versionId 与 roleKey", async () => {
